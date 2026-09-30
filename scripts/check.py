@@ -18,6 +18,8 @@ def run(*command, cwd=ROOT, env=None):
 def check(language):
     sdk = ROOT / "sdks" / language
     dist = ROOT / "dist" / language
+    if dist.exists():
+        shutil.rmtree(dist)
     dist.mkdir(parents=True, exist_ok=True)
     with Fixture() as fixture:
         env = dict(os.environ, FAQIEH_TEST_URL=fixture.url)
@@ -51,8 +53,9 @@ def check(language):
             env["CARGO_TARGET_DIR"] = str(ROOT / ".cache/cargo-target")
             run("cargo", "test", "--manifest-path", ROOT / "tests/rust/Cargo.toml", env=env)
             run("cargo", "package", "--allow-dirty", cwd=sdk, env=env)
-            for package in (Path(env["CARGO_TARGET_DIR"]) / "package").glob("*.crate"):
-                shutil.copyfile(package, dist / package.name)
+            version = (ROOT / "VERSION").read_text().strip()
+            package = Path(env["CARGO_TARGET_DIR"]) / "package" / f"faqieh-{version}.crate"
+            shutil.copyfile(package, dist / package.name)
         elif language == "csharp":
             run("dotnet", "run", "--project", ROOT / "tests/csharp/Contract.csproj", env=env)
             run("dotnet", "pack", sdk / "src/Faqieh/Faqieh.csproj", "-c", "Release", "-o", dist)
