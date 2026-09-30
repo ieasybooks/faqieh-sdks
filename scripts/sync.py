@@ -6,7 +6,11 @@ import urllib.request
 from generate import prepare_spec
 
 ROOT = Path(__file__).resolve().parents[1]
-with urllib.request.urlopen("https://faqieh.com/api-docs/openapi.yml", timeout=30) as response:
+request = urllib.request.Request("https://faqieh.com/api-docs/openapi.yml", headers={
+    "User-Agent": "Faqieh-SDK-Generator/1.0 (+https://github.com/ieasybooks/faqieh-sdks)",
+    "Accept": "application/yaml, text/yaml, text/plain",
+})
+with urllib.request.urlopen(request, timeout=30) as response:
     source = response.read().decode()
 spec = ROOT / "spec/openapi.yml"
 prepared = prepare_spec(source)

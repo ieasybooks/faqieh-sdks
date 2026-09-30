@@ -11,6 +11,7 @@ uv = "0.12.18"
 
 [env]
 PYTHONDONTWRITEBYTECODE = "1"
+UV_PYTHON = "3.12.13"
 DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 
 [tasks.generate]
