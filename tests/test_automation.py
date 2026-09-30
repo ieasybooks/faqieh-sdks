@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import sys
 import json
+import hashlib
 import subprocess
 import tempfile
 import unittest
@@ -67,6 +68,9 @@ class ReleaseTests(unittest.TestCase):
                 release.git("commit", "-qm", "Source")
                 (root / "sdks/go").mkdir(parents=True)
                 (root / "sdks/go/go.mod").write_text("module github.com/ieasybooks/faqieh-sdks/sdks/go\n\ngo 1.23\n")
+                (root / ".cache").mkdir()
+                (root / ".cache/generated-files.json").write_text(json.dumps({"sdks/go/go.mod": hashlib.sha256((root / "sdks/go/go.mod").read_bytes()).hexdigest()}))
+                (root / "sdks/go/unwanted-build-file").write_text("must not be released")
                 (root / "VERSION").write_text("0.0.1\n")
                 (root / ".sdk-release.json").write_text(json.dumps({"version": "0.0.1", "fingerprint": "same", "source": release.git("rev-parse", "HEAD")}))
                 actual_run = subprocess.run
@@ -87,6 +91,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(first, release.git("rev-parse", "v0.0.1"))
                 self.assertIn("module github.com/ieasybooks/faqieh-sdks/sdks/go", release.git("show", "sdks/go/v0.0.1:sdks/go/go.mod"))
                 self.assertEqual(releases, {"v0.0.1"})
+                self.assertNotIn("unwanted-build-file", release.git("ls-tree", "--name-only", "-r", "v0.0.1"))
 
 
 if __name__ == "__main__":

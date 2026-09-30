@@ -38,7 +38,7 @@ Successful `deploy` and `redeploy` runs then notify this repository. A missing t
 3. Set the repository Actions variable `PUBLISH_PACKAGES` to `true`.
 4. Run **SDK checks and releases** from the Actions tab on `main`.
 
-The first public version is `0.0.1`. No tags or registry releases are made during private staging. Downloadable test artifacts expire after one day.
+The first public version is `0.0.1`. No tags or registry releases are made during private staging. Checks build packages on the runner without depending on Actions artifact storage.
 
 ## Retrying a partial release
 

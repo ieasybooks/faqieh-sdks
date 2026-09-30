@@ -17,6 +17,7 @@ def customize(language, destination):
     license_id = (ROOT / "PACKAGE_LICENSE").read_text().strip()
     if language == "go":
         replace(destination / "go.mod", "module github.com/ieasybooks/faqieh-sdks", "module github.com/ieasybooks/faqieh-sdks/sdks/go")
+        replace(destination / "README.md", 'import faqieh "github.com/ieasybooks/faqieh-sdks"', 'import faqieh "github.com/ieasybooks/faqieh-sdks/sdks/go"')
     elif language == "ruby":
         replace(destination / "lib/faqieh/api_client.rb", "request.options.params_encoder = config.params_encoder if config.params_encoder", "request.options.params_encoder = config.params_encoder || Faraday::FlatParamsEncoder")
     elif language == "python":

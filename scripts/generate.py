@@ -91,6 +91,10 @@ def main():
         customize(language, destination)
         if (ROOT / "LICENSE").exists():
             shutil.copyfile(ROOT / "LICENSE", destination / "LICENSE")
+    if not args.languages:
+        files = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+                 for path in (ROOT / "sdks").rglob("*") if path.is_file()}
+        (cache / "generated-files.json").write_text(json.dumps(files, sort_keys=True))
 
 
 if __name__ == "__main__":

@@ -85,7 +85,11 @@ def stage():
     else:
         git("config", "user.name", "github-actions[bot]")
         git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
-        git("add", "--force", "sdks", "VERSION", ".sdk-release.json")
+        files = json.loads((ROOT / ".cache/generated-files.json").read_text())
+        for path, expected in files.items():
+            assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == expected, f"Build modified generated source: {path}"
+        # Include generated sources only, never node_modules, obj/bin, or target.
+        git("add", "--force", *files.keys(), "VERSION", ".sdk-release.json")
         git("commit", "-m", f"Release SDKs {tag}")
         git("tag", tag)
     # Both refs are pushed atomically. Go versions use the module-directory prefix.
