@@ -1,0 +1,13 @@
+{
+  "generatorName": "python",
+  "additionalProperties": {
+    "packageName": "faqieh",
+    "projectName": "faqieh",
+    "packageUrl": "https://github.com/ieasybooks/faqieh-sdks",
+    "library": "urllib3",
+    "hideGenerationTimestamp": true,
+    "disallowAdditionalPropertiesIfNotPresent": false
+  },
+  "gitUserId": "ieasybooks",
+  "gitRepoId": "faqieh-sdks"
+}

@@ -1,0 +1,18 @@
+{
+  "generatorName": "ruby",
+  "additionalProperties": {
+    "gemName": "faqieh",
+    "moduleName": "Faqieh",
+    "gemAuthor": "iEasyBooks",
+    "gemHomepage": "https://faqieh.com",
+    "gemSummary": "Client for the Faqieh public API",
+    "gemDescription": "Generated client for the Faqieh public API.",
+    "gemLicense": "Nonstandard",
+    "gemRequiredRubyVersion": ">= 3.1",
+    "library": "faraday",
+    "hideGenerationTimestamp": true,
+    "disallowAdditionalPropertiesIfNotPresent": false
+  },
+  "gitUserId": "ieasybooks",
+  "gitRepoId": "faqieh-sdks"
+}

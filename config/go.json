@@ -1,0 +1,11 @@
+{
+  "generatorName": "go",
+  "additionalProperties": {
+    "packageName": "faqieh",
+    "isGoSubmodule": false,
+    "hideGenerationTimestamp": true,
+    "disallowAdditionalPropertiesIfNotPresent": false
+  },
+  "gitUserId": "ieasybooks",
+  "gitRepoId": "faqieh-sdks"
+}

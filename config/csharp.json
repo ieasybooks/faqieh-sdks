@@ -1,0 +1,13 @@
+{
+  "generatorName": "csharp",
+  "additionalProperties": {
+    "packageName": "Faqieh",
+    "targetFramework": "net10.0",
+    "library": "generichost",
+    "packageGuid": "{94C38336-8FA8-4ECA-8C4E-8ADF27E52E79}",
+    "hideGenerationTimestamp": true,
+    "disallowAdditionalPropertiesIfNotPresent": false
+  },
+  "gitUserId": "ieasybooks",
+  "gitRepoId": "faqieh-sdks"
+}

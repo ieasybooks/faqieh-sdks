@@ -1,0 +1,23 @@
+[tools]
+java = "temurin-21.0.12+8.0.LTS"
+python = "3.12.13"
+ruby = "3.4.7"
+node = "24.19.0"
+npm = "11.20.0"
+rust = "1.98.1"
+go = "1.27.1"
+dotnet = "10.0.401"
+uv = "0.12.18"
+
+[env]
+PYTHONDONTWRITEBYTECODE = "1"
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+
+[tasks.generate]
+run = "uv run scripts/generate.py"
+
+[tasks.test]
+run = "python scripts/check.py"
+
+[tasks."test:automation"]
+run = "uv run --with PyYAML==6.0.3 python -m unittest discover -s tests -p 'test_*.py'"

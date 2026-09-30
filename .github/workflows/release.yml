@@ -1,0 +1,199 @@
+name: SDK checks and releases
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [openapi-updated]
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdks-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      source: ${{ steps.version.outputs.source }}
+      needed: ${{ steps.version.outputs.needed }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v4
+        with:
+          install_args: java python uv
+      - name: Sync the deployed public API
+        if: github.event_name == 'repository_dispatch' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        run: uv run --with PyYAML==6.0.3 python scripts/sync.py
+      - name: Choose a repeatable version
+        id: version
+        run: uv run --with PyYAML==6.0.3 python scripts/release.py select
+      - run: mise run test:automation
+      - run: mise run generate
+      - name: Verify reproducible generation
+        run: uv run --with PyYAML==6.0.3 python scripts/reproducible.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-source
+          path: |
+            sdks/
+            VERSION
+            .sdk-release.json
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  check:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+            tool: python
+          - language: ruby
+            tool: ruby
+          - language: typescript
+            tool: node npm
+          - language: rust
+            tool: rust
+          - language: csharp
+            tool: dotnet
+          - language: go
+            tool: go
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.generate.outputs.source }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-source
+      - uses: jdx/mise-action@v4
+        with:
+          install_args: python uv ${{ matrix.tool }}
+      - name: Build packages and test all public routes
+        run: python scripts/check.py ${{ matrix.language }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.language != 'go'
+        with:
+          name: package-${{ matrix.language }}
+          path: dist/${{ matrix.language }}/
+          retention-days: 1
+          if-no-files-found: error
+
+  stage-release:
+    needs: [generate, check]
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      vars.PUBLISH_PACKAGES == 'true' && !github.event.repository.private &&
+      needs.generate.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.generate.outputs.source }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-source
+      - name: Verify release setup
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RUBYGEMS_AUTH_TOKEN: ${{ secrets.RUBYGEMS_AUTH_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          assert Path('LICENSE').is_file() and Path('PACKAGE_LICENSE').read_text().strip(), 'Choose a package license first; see SETUP.md'
+          for name in ['NPM_TOKEN', 'RUBYGEMS_AUTH_TOKEN', 'CARGO_REGISTRY_TOKEN', 'NUGET_API_KEY']:
+              assert os.environ.get(name), f'Missing release secret: {name}'
+          PY
+      - name: Tag tested sources and create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py stage
+
+  pypi:
+    needs: [generate, stage-release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-python
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  publish:
+    needs: [generate, stage-release]
+    runs-on: ubuntu-latest
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: ruby
+            tool: ruby
+          - language: typescript
+            tool: node npm
+          - language: rust
+            tool: rust
+          - language: csharp
+            tool: dotnet
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.generate.outputs.source }}
+      - uses: jdx/mise-action@v4
+        with:
+          install_args: python ${{ matrix.tool }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-${{ matrix.language }}
+          path: dist/${{ matrix.language }}/
+      - name: Publish the tested package
+        env:
+          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_AUTH_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: python scripts/publish.py ${{ matrix.language }} ${{ needs.generate.outputs.version }}
+
+  finish-release:
+    needs: [generate, stage-release, pypi, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish the completed GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.generate.outputs.tag }}
+        run: gh release edit "$RELEASE_TAG" --draft=false --latest

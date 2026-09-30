@@ -1,0 +1,13 @@
+{
+  "generatorName": "rust",
+  "additionalProperties": {
+    "packageName": "faqieh",
+    "supportMultipleResponses": false,
+    "useSingleRequestParameter": true,
+    "reqwestDefaultFeatures": "rustls",
+    "hideGenerationTimestamp": true,
+    "disallowAdditionalPropertiesIfNotPresent": false
+  },
+  "gitUserId": "ieasybooks",
+  "gitRepoId": "faqieh-sdks"
+}
