@@ -76,6 +76,14 @@ def select():
     print(json.dumps(outputs))
 
 
+def verify_sources():
+    files = json.loads((ROOT / ".cache/generated-files.json").read_text())
+    for path, expected in files.items():
+        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == expected, f"Build modified generated source: {path}"
+    print(f"Verified {len(files)} generated source files after package builds.")
+    return files
+
+
 def stage():
     version = (ROOT / "VERSION").read_text().strip()
     tag = f"v{version}"
@@ -85,9 +93,7 @@ def stage():
     else:
         git("config", "user.name", "github-actions[bot]")
         git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
-        files = json.loads((ROOT / ".cache/generated-files.json").read_text())
-        for path, expected in files.items():
-            assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == expected, f"Build modified generated source: {path}"
+        files = verify_sources()
         # Include generated sources only, never node_modules, obj/bin, or target.
         git("add", "--force", *files.keys(), "VERSION", ".sdk-release.json")
         git("commit", "-m", f"Release SDKs {tag}")
@@ -105,6 +111,6 @@ def stage():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["select", "stage"])
+    parser.add_argument("command", choices=["select", "verify", "stage"])
     args = parser.parse_args()
-    {"select": select, "stage": stage}[args.command]()
+    {"select": select, "verify": verify_sources, "stage": stage}[args.command]()

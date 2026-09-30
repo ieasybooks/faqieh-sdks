@@ -48,9 +48,10 @@ def check(language):
             shutil.copyfile(ROOT / "tests/typescript.mjs", consumer / "test.mjs")
             run("node", "test.mjs", cwd=consumer, env=env)
         elif language == "rust":
+            env["CARGO_TARGET_DIR"] = str(ROOT / ".cache/cargo-target")
             run("cargo", "test", "--manifest-path", ROOT / "tests/rust/Cargo.toml", env=env)
-            run("cargo", "package", "--allow-dirty", cwd=sdk)
-            for package in (sdk / "target/package").glob("*.crate"):
+            run("cargo", "package", "--allow-dirty", cwd=sdk, env=env)
+            for package in (Path(env["CARGO_TARGET_DIR"]) / "package").glob("*.crate"):
                 shutil.copyfile(package, dist / package.name)
         elif language == "csharp":
             run("dotnet", "run", "--project", ROOT / "tests/csharp/Contract.csproj", env=env)
