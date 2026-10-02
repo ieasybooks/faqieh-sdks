@@ -66,13 +66,13 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           RUBYGEMS_AUTH_TOKEN: ${{ secrets.RUBYGEMS_AUTH_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_USER: ${{ secrets.NUGET_USER }}
         run: |
           python - <<'PY'
           import os
           from pathlib import Path
           assert Path('LICENSE').is_file() and Path('PACKAGE_LICENSE').read_text().strip(), 'Package license files are missing'
-          for name in ['NPM_TOKEN', 'RUBYGEMS_AUTH_TOKEN', 'CARGO_REGISTRY_TOKEN', 'NUGET_API_KEY']:
+          for name in ['NPM_TOKEN', 'RUBYGEMS_AUTH_TOKEN', 'CARGO_REGISTRY_TOKEN', 'NUGET_USER']:
               assert os.environ.get(name), f'Missing release secret: {name}'
           PY
       - name: Tag tested sources and create a draft release
@@ -99,10 +99,16 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: python scripts/publish.py rust ${{ steps.version.outputs.version }}
+      - name: Authenticate with NuGet using OIDC
+        if: env.PUBLISH == 'true' && steps.version.outputs.needed == 'true'
+        id: nuget
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
       - name: Publish CSharp to NuGet
         if: env.PUBLISH == 'true' && steps.version.outputs.needed == 'true'
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
         run: python scripts/publish.py csharp ${{ steps.version.outputs.version }}
       - name: Publish the completed GitHub release
         if: env.PUBLISH == 'true' && steps.version.outputs.needed == 'true'
