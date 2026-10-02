@@ -115,3 +115,6 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: gh release edit "$RELEASE_TAG" --draft=false --latest
+      - name: Update the latest SDK reference
+        if: env.PUBLISH == 'true'
+        run: python scripts/release.py latest

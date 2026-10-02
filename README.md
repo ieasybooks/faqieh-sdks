@@ -27,6 +27,8 @@ mise run test python      # One language
 
 Generated code and API docs appear in `sdks/`. Edit the spec, generator configs, or generation adjustments; never edit generated files. Release tags include all generated sources.
 
+The generated [`latest` branch](https://github.com/ieasybooks/faqieh-sdks/tree/latest/sdks) follows the latest completed release, providing stable links to each SDK's API reference. Do not edit this branch.
+
 The tests exercise every public route, Arabic and array queries, dates, large IDs, pagination, HTTP errors, binary downloads, and pending PDFs.
 
 Pagination is explicit: follow `pagination.next_page`. For downloads, inspect the response status before saving: `200` is a file; `202` means the PDF is preparing. Use Python/Ruby's `with_http_info`, TypeScript's `Raw`, Go's returned HTTP response, Rust's response, or C#'s typed response.
