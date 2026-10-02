@@ -7,7 +7,6 @@
     "gemHomepage": "https://faqieh.com",
     "gemSummary": "Client for the Faqieh public API",
     "gemDescription": "Generated client for the Faqieh public API.",
-    "gemLicense": "Nonstandard",
     "gemRequiredRubyVersion": ">= 3.1",
     "library": "faraday",
     "hideGenerationTimestamp": true,

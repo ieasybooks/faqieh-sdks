@@ -2,7 +2,6 @@
   "generatorName": "typescript-fetch",
   "additionalProperties": {
     "npmName": "@ieasybooks/faqieh",
-    "licenseName": "UNLICENSED",
     "supportsES6": true,
     "dateLibrary": "string",
     "hideGenerationTimestamp": true,

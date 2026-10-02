@@ -4,6 +4,8 @@ Python, Ruby, TypeScript/JavaScript, Rust, C#, and Go clients generated from [Fa
 
 **Private staging: packages are not published yet.** See [launch setup](SETUP.md).
 
+All six SDKs use the [MIT license](LICENSE).
+
 | Language | Package after launch |
 | --- | --- |
 | Python | `pip install faqieh` |

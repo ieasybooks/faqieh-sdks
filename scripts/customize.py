@@ -29,12 +29,14 @@ def customize(language, destination):
         replace(manifest, "<Authors>OpenAPI</Authors>", "<Authors>iEasyBooks</Authors>")
         replace(manifest, "<Company>OpenAPI</Company>", "<Company>iEasyBooks</Company>")
         replace(manifest, "<Copyright>No Copyright</Copyright>", "<PackageProjectUrl>https://faqieh.com</PackageProjectUrl>")
+        if license_id:
+            replace(manifest, "</Project>", '  <ItemGroup>\n    <None Include="../../LICENSE" Pack="true" PackagePath="" />\n  </ItemGroup>\n\n</Project>')
         for wire, name in [("speaker_ids[]", "speakerIds"), ("channel_ids[]", "channelIds"), ("playlist_ids[]", "playlistIds")]:
             replace(destination / "src/Faqieh/Api/SearchApi.cs", f'parseQueryStringLocalVar["{wire}"] = ClientUtils.ParameterToString({name}.Value);', f'foreach (var item in {name}.Value) parseQueryStringLocalVar.Add("{wire}", ClientUtils.ParameterToString(item));')
         replace(destination / "src/Faqieh/Client/ClientUtils.cs", "return dateOnly.ToString(format);", 'return dateOnly.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);')
     elif language == "rust":
         manifest = destination / "Cargo.toml"
-        replace(manifest, 'license = "Unlicense"', '# Set a license before public publishing.')
+        replace(manifest, 'license = "Unlicense"\n', '')
         replace(manifest, 'authors = ["OpenAPI Generator team and contributors"]', 'authors = ["iEasyBooks"]\nrepository = "https://github.com/ieasybooks/faqieh-sdks"')
         replace(manifest, 'edition = "2021"', 'edition = "2021"\ninclude = ["src/**/*.rs", "Cargo.toml", "README.md", "LICENSE"]' + (f'\nlicense = "{license_id}"' if license_id else ''))
     elif language == "typescript":
