@@ -93,6 +93,35 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(releases, {"v0.0.1"})
                 self.assertNotIn("unwanted-build-file", release.git("ls-tree", "--name-only", "-r", "v0.0.1"))
 
+    def test_latest_reference_advances_only_after_publication_and_can_be_retried(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "source"
+            remote = Path(directory) / "remote.git"
+            subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+            subprocess.run(["git", "init", "-q", "-b", "main", str(root)], check=True)
+            with patch.object(release, "ROOT", root):
+                release.git("config", "user.name", "SDK test")
+                release.git("config", "user.email", "sdk-test@example.invalid")
+                release.git("remote", "add", "origin", str(remote))
+                release.git("commit", "--allow-empty", "-qm", "Source")
+                previous = ""
+                for version in ["0.0.1", "0.0.2"]:
+                    # Each generated release is based on main, not its predecessor.
+                    release.git("checkout", "--detach", "main")
+                    (root / "VERSION").write_text(version + "\n")
+                    release.git("add", "VERSION")
+                    release.git("commit", "-qm", f"Release {version}")
+                    release.git("tag", f"v{version}")
+                    for info in [None, {"draft": True, "prerelease": False}, {"draft": False, "prerelease": True}]:
+                        with patch.object(release, "release_info", return_value=info), self.assertRaises(SystemExit):
+                            release.update_latest()
+                        self.assertEqual(previous, release.git("ls-remote", "origin", "refs/heads/latest"))
+                    with patch.object(release, "release_info", return_value={"draft": False, "prerelease": False}):
+                        release.update_latest()
+                        release.update_latest()
+                    previous = f"{release.git('rev-parse', f'v{version}')}\trefs/heads/latest"
+                    self.assertEqual(previous, release.git("ls-remote", "origin", "refs/heads/latest"))
+
 
 if __name__ == "__main__":
     unittest.main()

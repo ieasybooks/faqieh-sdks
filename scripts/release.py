@@ -109,8 +109,18 @@ def stage():
         subprocess.run(["gh", "release", "create", tag, "--draft", "--verify-tag", "--title", f"Faqieh SDKs {tag}", "--generate-notes"], check=True)
 
 
+def update_latest():
+    tag = "v" + (ROOT / "VERSION").read_text().strip()
+    info = release_info(tag)
+    if info is None or info["draft"] or info["prerelease"]:
+        raise SystemExit(f"Publish {tag} before updating the latest reference")
+    # Release snapshots are separate children of main, so this generated branch
+    # must be replaced. Immutable version tags remain untouched.
+    git("push", "--force", "origin", f"refs/tags/{tag}:refs/heads/latest")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["select", "verify", "stage"])
+    parser.add_argument("command", choices=["select", "verify", "stage", "latest"])
     args = parser.parse_args()
-    {"select": select, "verify": verify_sources, "stage": stage}[args.command]()
+    {"select": select, "verify": verify_sources, "stage": stage, "latest": update_latest}[args.command]()
