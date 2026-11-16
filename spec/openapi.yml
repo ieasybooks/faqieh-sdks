@@ -54,7 +54,20 @@ info:
     Transcript downloads return files, errors use an `{ "error": ... }` envelope,
     and a PDF that is still being prepared returns a JSON `status` object.
 
-    No authentication is required. Requests are rate limited per IP address.
+    Mofied sessions return a direct camelCase plan (no `data` envelope), with
+    ordered media, reminders, replacements and a finite active-time policy.
+
+    No authentication is required. Requests are rate limited per IP address:
+    300 per minute per controller (list/detail share an allowance), with these
+    additional operation limits:
+    - 60 searches per minute, shared across `/search`, catalog `q` searches,
+      transcript searches and the equivalent MCP tools.
+    - 60 paginated transcript reads per minute, shared with MCP `get_transcript`.
+    - 10 exports per minute, shared across `full=true` and TXT/SRT/PDF downloads,
+      regardless of media ID, language or format. With `q`, transcript search
+      takes precedence over `full=true` and uses the search/read allowances.
+    - 10 Mofied session plans per minute; OPTIONS does not consume this allowance.
+    Rate-limit responses include `Retry-After: 60`.
 
     ## Conventions
     - **Pagination:** `?page=` and `?per_page=` (max 100). Search-mode
@@ -87,8 +100,63 @@ tags:
   - name: Media
   - name: Transcripts
   - name: Search
+  - name: Mofied
 
 paths:
+  /mofied/session:
+    get:
+      operationId: getMofiedSession
+      tags: [Mofied]
+      summary: Get a finite anonymous viewing session
+      description: |
+        Fresh bounded selection of published shorts. No cookies or account required.
+        Rails orders media and reminders; clients play the supplied sequence.
+        Responses use Cache-Control no-store. Page links always use https://faqieh.com.
+        Allows CORS from https://mofied.com and https://www.mofied.com.
+        Rate limited to 10 sessions per IP per minute, plus the inherited API limit.
+        Only locale and start are configurable; count, budget, fields and embed are ignored.
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+        - name: start
+          in: query
+          description: >-
+            Id of a shared short to open the session with, as in Mofied share links
+            (https://mofied.com/?start=ID). An unknown or ineligible id is ignored and
+            the session is an ordinary one.
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Version 1 session plan, directly compatible with Mofied clients
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MofiedSession"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: No eligible published media or media hosting is not configured; retry after 60 seconds
+          headers:
+            Retry-After:
+              schema: { type: integer, example: 60 }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    options:
+      operationId: optionsMofiedSession
+      tags: [Mofied]
+      summary: Preflight the session request
+      responses:
+        "204":
+          description: Allowed origins receive CORS headers; no credentials are allowed
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /speakers:
     get:
       operationId: listSpeakers
@@ -352,7 +420,9 @@ paths:
       description: |
         Text and SRT are generated on the fly. The PDF is rendered
         asynchronously and cached: when it is not yet ready the endpoint
-        returns `202 Accepted` with a `preparing` status — poll again shortly.
+        returns `202 Accepted` with a `preparing` status and `Retry-After: 15`.
+        Wait at least 15 seconds before polling. All formats share the 10/minute
+        export allowance with full transcript JSON responses.
       parameters:
         - $ref: "#/components/parameters/MediumId"
         - $ref: "#/components/parameters/Language"
@@ -372,7 +442,11 @@ paths:
             application/pdf:
               schema: { type: string, format: binary }
         "202":
-          description: The PDF is being generated; retry shortly.
+          description: The PDF is being generated; retry after 15 seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before polling again.
+              schema: { type: string, enum: ["15"] }
           content:
             application/json:
               schema:
@@ -622,11 +696,88 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
     TooManyRequests:
       description: Rate limit exceeded
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: string, enum: ["60"] }
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    MofiedSession:
+      type: object
+      required: [schemaVersion, id, locale, policy, items, replacements, ending]
+      properties:
+        schemaVersion: { type: integer, enum: [1] }
+        id: { type: string, minLength: 1, maxLength: 160 }
+        locale: { type: string, enum: [ar, en] }
+        policy:
+          type: object
+          required: [maxActiveMs, limitBehavior, maxConsecutiveFailures]
+          properties:
+            maxActiveMs: { type: integer, minimum: 1, maximum: 86400000 }
+            limitBehavior: { type: string, enum: [finish-current-item] }
+            maxConsecutiveFailures: { type: integer, minimum: 1, maximum: 10 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 250
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/MofiedMedia"
+              - $ref: "#/components/schemas/MofiedReminder"
+        replacements:
+          type: array
+          maxItems: 25
+          items:
+            $ref: "#/components/schemas/MofiedMedia"
+        ending:
+          type: object
+          required: [title, body]
+          properties:
+            title: { type: string, minLength: 1 }
+            body: { type: string, minLength: 1 }
+    MofiedMedia:
+      type: object
+      required: [kind, id, mediaId, title, pageUrl, posterUrl, durationMs, playback, speaker]
+      properties:
+        kind: { type: string, enum: [media] }
+        id: { type: string, minLength: 1, maxLength: 160 }
+        mediaId: { type: string, minLength: 1, maxLength: 160 }
+        title: { type: string, minLength: 1, maxLength: 2000 }
+        pageUrl: { type: string, format: uri, pattern: '^https://faqieh\.com/' }
+        posterUrl: { type: string, format: uri, pattern: '^https://', nullable: true }
+        durationMs: { type: integer, minimum: 1 }
+        playback:
+          type: object
+          required: [url, mimeType]
+          properties:
+            url: { type: string, format: uri, pattern: '^https://' }
+            mimeType: { type: string, enum: [application/vnd.apple.mpegurl, video/mp4] }
+        speaker:
+          type: object
+          required: [id, name, pageUrl, imageUrl]
+          properties:
+            id: { type: string, minLength: 1, maxLength: 160 }
+            name: { type: string, minLength: 1 }
+            pageUrl: { type: string, format: uri, pattern: '^https://faqieh\.com/' }
+            imageUrl: { type: string, format: uri, pattern: '^https://', nullable: true }
+    MofiedReminder:
+      type: object
+      required: [kind, id, durationMs, content]
+      properties:
+        kind: { type: string, enum: [reminder] }
+        id: { type: string, minLength: 1, maxLength: 160 }
+        durationMs: { type: integer, minimum: 1, maximum: 300000 }
+        content:
+          type: object
+          required: [kind, body, citation, source]
+          properties:
+            kind: { type: string, enum: [quran, text] }
+            body: { type: string, minLength: 1, maxLength: 10000 }
+            citation: { type: string }
+            source: { type: string }
     Pagination:
       type: object
       description: >-
