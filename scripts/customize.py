@@ -1,6 +1,7 @@
 """Small, checked adaptations of upstream generator output."""
 import json
 from pathlib import Path
+import re
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,11 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
+# Generators default to the spec's long introduction or a placeholder, and
+# crates.io rejects descriptions over 1,000 characters.
+DESCRIPTION = "Client for the Faqieh public API"
+
+
 def customize(language, destination):
     license_id = (ROOT / "PACKAGE_LICENSE").read_text().strip()
     if language == "go":
@@ -22,6 +28,7 @@ def customize(language, destination):
         replace(destination / "lib/faqieh/api_client.rb", "request.options.params_encoder = config.params_encoder if config.params_encoder", "request.options.params_encoder = config.params_encoder || Faraday::FlatParamsEncoder")
     elif language == "python":
         replace(destination / "pyproject.toml", '{name = "OpenAPI Generator Community",email = "team@openapitools.org"}', '{name = "iEasyBooks"}')
+        replace(destination / "pyproject.toml", 'description = "Faqieh Public API"', f'description = "{DESCRIPTION}"')
         if license_id:
             replace(destination / "pyproject.toml", '[project]\n', f'[project]\nlicense = "{license_id}"\nlicense-files = ["LICENSE"]\n')
     elif language == "csharp":
@@ -29,6 +36,7 @@ def customize(language, destination):
         replace(manifest, "<Authors>OpenAPI</Authors>", "<Authors>iEasyBooks</Authors>")
         replace(manifest, "<Company>OpenAPI</Company>", "<Company>iEasyBooks</Company>")
         replace(manifest, "<Copyright>No Copyright</Copyright>", "<PackageProjectUrl>https://faqieh.com</PackageProjectUrl>")
+        replace(manifest, "<Description>A library generated from a OpenAPI doc</Description>", f"<Description>{DESCRIPTION}</Description>")
         if license_id:
             replace(manifest, "</Project>", '  <ItemGroup>\n    <None Include="../../LICENSE" Pack="true" PackagePath="" />\n  </ItemGroup>\n\n</Project>')
         for wire, name in [("speaker_ids[]", "speakerIds"), ("channel_ids[]", "channelIds"), ("playlist_ids[]", "playlistIds")]:
@@ -37,12 +45,16 @@ def customize(language, destination):
     elif language == "rust":
         manifest = destination / "Cargo.toml"
         replace(manifest, 'license = "Unlicense"\n', '')
+        text, count = re.subn(r'^description = ".*"$', f'description = "{DESCRIPTION}"', manifest.read_text(), flags=re.M)
+        if count != 1:
+            raise ValueError(f"Generator output changed: {manifest}: description")
+        manifest.write_text(text)
         replace(manifest, 'authors = ["OpenAPI Generator team and contributors"]', 'authors = ["iEasyBooks"]\nrepository = "https://github.com/ieasybooks/faqieh-sdks"')
         replace(manifest, 'edition = "2021"', 'edition = "2021"\ninclude = ["src/**/*.rs", "Cargo.toml", "README.md", "LICENSE"]' + (f'\nlicense = "{license_id}"' if license_id else ''))
     elif language == "typescript":
         manifest = destination / "package.json"
         package = json.loads(manifest.read_text())
-        package.update(author="iEasyBooks", description="Client for the Faqieh public API", files=["dist", "README.md"], publishConfig={"access": "public"})
+        package.update(author="iEasyBooks", description=DESCRIPTION, files=["dist", "README.md"], publishConfig={"access": "public"})
         package["dependencies"] = {"lossless-json": "4.3.1"}
         package["devDependencies"] = {"typescript": "5.9.3"}
         package["repository"]["directory"] = "sdks/typescript"
