@@ -1,0 +1,5587 @@
+openapi: 3.0.3
+info:
+  description: |
+    Public, read-only JSON API for browsing Faqieh's catalog of speakers,
+    channels, playlists, media, and transcripts.
+
+    Resource responses are JSON wrapped in a `{ "data": ... }` envelope. Collections
+    additionally include a `pagination` object and RFC 5988 `Link` headers.
+    Transcript downloads return files, errors use an `{ "error": ... }` envelope,
+    and a PDF that is still being prepared returns a JSON `status` object.
+
+    No authentication is required. Requests are rate limited per IP address:
+    300 per minute per controller (list/detail share an allowance), with these
+    additional operation limits:
+    - 60 searches per minute, shared across `/search`, catalog `q` searches,
+      transcript searches and the equivalent MCP tools.
+    - 60 paginated transcript reads per minute, shared with MCP `get_transcript`.
+    - 10 exports per minute, shared across `full=true` and TXT/SRT/PDF downloads,
+      regardless of media ID, language or format. With `q`, transcript search
+      takes precedence over `full=true` and uses the search/read allowances.
+    Rate-limit responses include `Retry-After: 60`.
+
+    ## Conventions
+    - **Pagination:** `?page=` and `?per_page=` (max 100). Search-mode
+      requests (any request with `q`) serve at most 100 pages: deeper
+      `page` values are clamped to 100, and `next_page` / `Link
+      rel="next"` stop at that boundary. Iterate with `next_page` or the
+      `Link` header rather than a self-incremented counter.
+    - **Search:** `?q=` (minimum 3 characters) on each collection, plus the
+      cross-type `/search` endpoint.
+    - **Partial response:** `?fields=a,b` returns only the listed attributes
+      (`id` is always included).
+    - **Embedding:** `?embed=speakers,channels` inlines related resources.
+    - **Resource URLs:** `url` links to the localized Faqieh webpage for speakers,
+      channels, playlists, and media. Channels, playlists, and media also expose
+      `source_url` for the original source; it equals `url` when `platform` is
+      `faqieh`. Clients that used `url` for the source should use `source_url`.
+      Transcript summaries and details include the recording's webpage `url`;
+      transcript segments and transcript search hits include a timestamped `url`
+      pointing to the recording at the segment's start time.
+    - **Localization:** `?locale=ar|en` or the `Accept-Language` header
+      (default `ar`); affects labels and webpage URLs, not search relevance.
+  title: Faqieh Public API
+  version: 1.0.0
+servers:
+- url: https://faqieh.com/api/v1
+tags:
+- name: Speakers
+- name: Channels
+- name: Playlists
+- name: Media
+- name: Transcripts
+- name: Search
+paths:
+  /speakers:
+    get:
+      operationId: listSpeakers
+      parameters:
+      - description: "Full-text query (minimum 3 searchable characters, maximum 500\
+          \ characters including whitespace)."
+        explode: true
+        in: query
+        name: q
+        required: false
+        schema:
+          maxLength: 500
+          type: string
+        style: form
+      - description: Page number. Search-mode requests (with `q`) are clamped to page
+          100; `current_page` in the response reflects the served page.
+        explode: true
+        in: query
+        name: page
+        required: false
+        schema:
+          format: int64
+          minimum: 1
+          type: integer
+        style: form
+      - explode: true
+        in: query
+        name: per_page
+        required: false
+        schema:
+          default: 10
+          format: int64
+          maximum: 100
+          minimum: 1
+          type: integer
+        style: form
+      - description: Comma-separated attribute whitelist; `id` is always included.
+        explode: true
+        in: query
+        name: fields
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: "Comma-separated associations to inline (e.g. `speakers,channels`)."
+        explode: true
+        in: query
+        name: embed
+        required: false
+        schema:
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      - description: "Include speakers, channels, and playlists with no linked media.\
+          \ By default only records with media_count greater than zero are listed."
+        explode: true
+        in: query
+        name: include_empty
+        required: false
+        schema:
+          type: boolean
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/listSpeakers_200_response"
+          description: A page of speakers
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Invalid request
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: List speakers
+      tags:
+      - Speakers
+  /speakers/{id}:
+    get:
+      operationId: getSpeaker
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: int64
+          type: integer
+        style: simple
+      - description: Comma-separated attribute whitelist; `id` is always included.
+        explode: true
+        in: query
+        name: fields
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: "Comma-separated associations to inline (e.g. `speakers,channels`)."
+        explode: true
+        in: query
+        name: embed
+        required: false
+        schema:
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/getSpeaker_200_response"
+          description: A speaker
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Resource not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: Get a speaker
+      tags:
+      - Speakers
+  /channels:
+    get:
+      operationId: listChannels
+      parameters:
+      - description: "Full-text query (minimum 3 searchable characters, maximum 500\
+          \ characters including whitespace)."
+        explode: true
+        in: query
+        name: q
+        required: false
+        schema:
+          maxLength: 500
+          type: string
+        style: form
+      - description: Page number. Search-mode requests (with `q`) are clamped to page
+          100; `current_page` in the response reflects the served page.
+        explode: true
+        in: query
+        name: page
+        required: false
+        schema:
+          format: int64
+          minimum: 1
+          type: integer
+        style: form
+      - explode: true
+        in: query
+        name: per_page
+        required: false
+        schema:
+          default: 10
+          format: int64
+          maximum: 100
+          minimum: 1
+          type: integer
+        style: form
+      - description: Comma-separated attribute whitelist; `id` is always included.
+        explode: true
+        in: query
+        name: fields
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: "Comma-separated associations to inline (e.g. `speakers,channels`)."
+        explode: true
+        in: query
+        name: embed
+        required: false
+        schema:
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      - description: "Include speakers, channels, and playlists with no linked media.\
+          \ By default only records with media_count greater than zero are listed."
+        explode: true
+        in: query
+        name: include_empty
+        required: false
+        schema:
+          type: boolean
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/listChannels_200_response"
+          description: A page of channels
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Invalid request
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: List channels
+      tags:
+      - Channels
+  /channels/{id}:
+    get:
+      operationId: getChannel
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: int64
+          type: integer
+        style: simple
+      - description: Comma-separated attribute whitelist; `id` is always included.
+        explode: true
+        in: query
+        name: fields
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: "Comma-separated associations to inline (e.g. `speakers,channels`)."
+        explode: true
+        in: query
+        name: embed
+        required: false
+        schema:
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/getChannel_200_response"
+          description: A channel
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Resource not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: Get a channel
+      tags:
+      - Channels
+  /playlists:
+    get:
+      operationId: listPlaylists
+      parameters:
+      - description: "Full-text query (minimum 3 searchable characters, maximum 500\
+          \ characters including whitespace)."
+        explode: true
+        in: query
+        name: q
+        required: false
+        schema:
+          maxLength: 500
+          type: string
+        style: form
+      - description: Page number. Search-mode requests (with `q`) are clamped to page
+          100; `current_page` in the response reflects the served page.
+        explode: true
+        in: query
+        name: page
+        required: false
+        schema:
+          format: int64
+          minimum: 1
+          type: integer
+        style: form
+      - explode: true
+        in: query
+        name: per_page
+        required: false
+        schema:
+          default: 10
+          format: int64
+          maximum: 100
+          minimum: 1
+          type: integer
+        style: form
+      - description: Comma-separated attribute whitelist; `id` is always included.
+        explode: true
+        in: query
+        name: fields
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: "Comma-separated associations to inline (e.g. `speakers,channels`)."
+        explode: true
+        in: query
+        name: embed
+        required: false
+        schema:
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      - description: "Include speakers, channels, and playlists with no linked media.\
+          \ By default only records with media_count greater than zero are listed."
+        explode: true
+        in: query
+        name: include_empty
+        required: false
+        schema:
+          type: boolean
+        style: form
+      - description: Filter to playlists linked to this speaker. Takes precedence
+          over `channel_id`; an unknown id returns 404.
+        explode: true
+        in: query
+        name: speaker_id
+        required: false
+        schema:
+          format: int64
+          type: integer
+        style: form
+      - description: Filter to playlists linked to this channel. Ignored when `speaker_id`
+          is present; an unknown id returns 404.
+        explode: true
+        in: query
+        name: channel_id
+        required: false
+        schema:
+          format: int64
+          type: integer
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/listPlaylists_200_response"
+          description: A page of playlists
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Invalid request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Resource not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: List playlists
+      tags:
+      - Playlists
+  /playlists/{id}:
+    get:
+      operationId: getPlaylist
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: int64
+          type: integer
+        style: simple
+      - description: Comma-separated attribute whitelist; `id` is always included.
+        explode: true
+        in: query
+        name: fields
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: "Comma-separated associations to inline (e.g. `speakers,channels`)."
+        explode: true
+        in: query
+        name: embed
+        required: false
+        schema:
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/getPlaylist_200_response"
+          description: A playlist
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Resource not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: Get a playlist
+      tags:
+      - Playlists
+  /media:
+    get:
+      description: "Browse media by publication date, or search by relevance using\
+        \ q."
+      operationId: listMedia
+      parameters:
+      - description: "Full-text query (minimum 3 searchable characters, maximum 500\
+          \ characters including whitespace)."
+        explode: true
+        in: query
+        name: q
+        required: false
+        schema:
+          maxLength: 500
+          type: string
+        style: form
+      - description: Page number. Search-mode requests (with `q`) are clamped to page
+          100; `current_page` in the response reflects the served page.
+        explode: true
+        in: query
+        name: page
+        required: false
+        schema:
+          format: int64
+          minimum: 1
+          type: integer
+        style: form
+      - explode: true
+        in: query
+        name: per_page
+        required: false
+        schema:
+          default: 10
+          format: int64
+          maximum: 100
+          minimum: 1
+          type: integer
+        style: form
+      - description: Comma-separated attribute whitelist; `id` is always included.
+        explode: true
+        in: query
+        name: fields
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: "Comma-separated associations to inline (e.g. `speakers,channels`)."
+        explode: true
+        in: query
+        name: embed
+        required: false
+        schema:
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      - description: Filter to media linked to this speaker. Takes precedence over
+          `channel_id` and `playlist_id`. The selected (highest-priority) filter 404s
+          on an unknown id; ignored lower-priority params are not validated.
+        explode: true
+        in: query
+        name: speaker_id
+        required: false
+        schema:
+          format: int64
+          type: integer
+        style: form
+      - description: Filter to media linked to this channel. Takes precedence over
+          `playlist_id`; ignored when `speaker_id` is present.
+        explode: true
+        in: query
+        name: channel_id
+        required: false
+        schema:
+          format: int64
+          type: integer
+        style: form
+      - description: Filter to media linked to this playlist. Ignored when `speaker_id`
+          or `channel_id` is present.
+        explode: true
+        in: query
+        name: playlist_id
+        required: false
+        schema:
+          format: int64
+          type: integer
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/listMedia_200_response"
+          description: A page of media
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Invalid request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Resource not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: List media
+      tags:
+      - Media
+  /media/{id}:
+    get:
+      operationId: getMedium
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: int64
+          type: integer
+        style: simple
+      - description: Comma-separated attribute whitelist; `id` is always included.
+        explode: true
+        in: query
+        name: fields
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: "Comma-separated associations to inline (e.g. `speakers,channels`)."
+        explode: true
+        in: query
+        name: embed
+        required: false
+        schema:
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/getMedium_200_response"
+          description: A medium (transcript summaries include segments_count)
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Resource not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: Get a medium
+      tags:
+      - Media
+  /media/{medium_id}/transcripts:
+    get:
+      operationId: listTranscripts
+      parameters:
+      - explode: false
+        in: path
+        name: medium_id
+        required: true
+        schema:
+          format: int64
+          type: integer
+        style: simple
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/listTranscripts_200_response"
+          description: Available transcripts for the medium
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Resource not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: List a medium's transcripts
+      tags:
+      - Transcripts
+  /media/{medium_id}/transcripts/{language}:
+    get:
+      description: |
+        Segments are paginated by default. Pass `?full=true` to return every
+        segment inline (no `pagination`), or `?q=` to search within the
+        transcript (returns a cursor-style `pagination.next_page`).
+      operationId: getTranscript
+      parameters:
+      - explode: false
+        in: path
+        name: medium_id
+        required: true
+        schema:
+          format: int64
+          type: integer
+        style: simple
+      - description: "Two-letter language code (e.g. `ar`, `en`)."
+        explode: false
+        in: path
+        name: language
+        required: true
+        schema:
+          pattern: "^[a-z]{2}$"
+          type: string
+        style: simple
+      - description: "Full-text query (minimum 3 searchable characters, maximum 500\
+          \ characters including whitespace)."
+        explode: true
+        in: query
+        name: q
+        required: false
+        schema:
+          maxLength: 500
+          type: string
+        style: form
+      - description: Page number. Search-mode requests (with `q`) are clamped to page
+          100; `current_page` in the response reflects the served page.
+        explode: true
+        in: query
+        name: page
+        required: false
+        schema:
+          format: int64
+          minimum: 1
+          type: integer
+        style: form
+      - explode: true
+        in: query
+        name: per_page
+        required: false
+        schema:
+          default: 10
+          format: int64
+          maximum: 100
+          minimum: 1
+          type: integer
+        style: form
+      - description: Comma-separated attribute whitelist; `id` is always included.
+        explode: true
+        in: query
+        name: fields
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: Return all segments inline without pagination.
+        explode: true
+        in: query
+        name: full
+        required: false
+        schema:
+          type: boolean
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/getTranscript_200_response"
+          description: A transcript with segments
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Invalid request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Resource not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: Get a transcript with its segments
+      tags:
+      - Transcripts
+  /media/{medium_id}/transcripts/{language}/download.{format}:
+    get:
+      description: |
+        Text and SRT are generated on the fly. The PDF is rendered
+        asynchronously and cached: when it is not yet ready the endpoint
+        returns `202 Accepted` with a `preparing` status and `Retry-After: 15`.
+        Wait at least 15 seconds before polling. All formats share the 10/minute
+        export allowance with full transcript JSON responses.
+      operationId: downloadTranscript
+      parameters:
+      - explode: false
+        in: path
+        name: medium_id
+        required: true
+        schema:
+          format: int64
+          type: integer
+        style: simple
+      - description: "Two-letter language code (e.g. `ar`, `en`)."
+        explode: false
+        in: path
+        name: language
+        required: true
+        schema:
+          pattern: "^[a-z]{2}$"
+          type: string
+        style: simple
+      - description: File format.
+        explode: false
+        in: path
+        name: format
+        required: true
+        schema:
+          enum:
+          - txt
+          - srt
+          - pdf
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            text/plain:
+              schema:
+                format: binary
+                type: string
+            application/pdf:
+              schema:
+                format: binary
+                type: string
+          description: The transcript file
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/downloadTranscript_202_response"
+          description: The PDF is being generated; retry after 15 seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait before polling again.
+              explode: false
+              schema:
+                enum:
+                - "15"
+                type: string
+              style: simple
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Resource not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: "Download a transcript as text, SRT, or PDF"
+      tags:
+      - Transcripts
+  /search:
+    get:
+      description: |
+        Searches speakers, channels, playlists, media, and transcript segments.
+        Returns a page of up to 10 results for each requested type. Pass `page`
+        to continue, following each section's `next_page` until null.
+        Restrict types with `?types=`.
+
+        `speaker_ids[]` / `channel_ids[]` filter the `media`, `playlists`, and
+        `transcripts` sections; `playlist_ids[]` filters `media` and
+        `transcripts`. Ids within one filter are ORed, filters are ANDed.
+        The `speakers` and `channels` sections ignore them.
+        Filter ids are constraints, not resources: unknown or out-of-range ids
+        match nothing instead of returning 404.
+        Each filter accepts at most 100 IDs. Oversized selections are rejected
+        before searching, without truncation.
+
+        `published_from` / `published_to` filter `media` and `transcripts` by
+        their media publication date. Either inclusive UTC date boundary may be
+        supplied. The other sections ignore them.
+
+        `duration_min` / `duration_max` filter `media` and `transcripts` by the
+        full recording's duration in whole seconds, with inclusive bounds.
+        Either bound may be omitted. Recordings with unknown durations do not
+        match an active range. The other sections ignore these parameters.
+
+        Discover filter ids via `/speakers?q=<term>&include_empty=true&fields=id,name`,
+        `/channels?q=<term>&include_empty=true&fields=id,name`, and
+        `/playlists?q=<term>&include_empty=true&fields=id,title` (without
+        `include_empty=true` those endpoints hide zero-hour records that can
+        still appear in facets), or pass `facets=true` for counted options.
+        Each filter's facet options are constrained by the selections in the
+        other filters, never its own — so alternatives within a filter stay visible.
+      operationId: search
+      parameters:
+      - description: "Full-text query (minimum 3 searchable characters, maximum 500\
+          \ characters including whitespace)."
+        explode: true
+        in: query
+        name: q
+        required: true
+        schema:
+          maxLength: 500
+          type: string
+        style: form
+      - description: "Comma-separated subset of `speakers,channels,playlists,media,transcripts`.\
+          \ Defaults to all."
+        explode: true
+        in: query
+        name: types
+        required: false
+        schema:
+          type: string
+        style: form
+      - description: Page number. Search-mode requests (with `q`) are clamped to page
+          100; `current_page` in the response reflects the served page.
+        explode: true
+        in: query
+        name: page
+        required: false
+        schema:
+          format: int64
+          minimum: 1
+          type: integer
+        style: form
+      - description: Only return results linked to any of these speakers.
+        explode: true
+        in: query
+        name: "speaker_ids[]"
+        required: false
+        schema:
+          items:
+            format: int64
+            type: integer
+          maxItems: 100
+          type: array
+        style: form
+      - description: Only return results linked to any of these channels.
+        explode: true
+        in: query
+        name: "channel_ids[]"
+        required: false
+        schema:
+          items:
+            format: int64
+            type: integer
+          maxItems: 100
+          type: array
+        style: form
+      - description: Only return media and transcript results belonging to any of
+          these playlists. The `playlists` section ignores it.
+        explode: true
+        in: query
+        name: "playlist_ids[]"
+        required: false
+        schema:
+          items:
+            format: int64
+            type: integer
+          maxItems: 100
+          type: array
+        style: form
+      - description: "Inclusive earliest media publication date, as a Gregorian `YYYY-MM-DD`\
+          \ UTC calendar date (years 0001-9999). Applies to media and transcripts."
+        explode: true
+        in: query
+        name: published_from
+        required: false
+        schema:
+          format: date
+          type: string
+        style: form
+      - description: "Inclusive latest media publication date, as a Gregorian `YYYY-MM-DD`\
+          \ UTC calendar date (years 0001-9999). Applies to media and transcripts."
+        explode: true
+        in: query
+        name: published_to
+        required: false
+        schema:
+          format: date
+          type: string
+        style: form
+      - description: Inclusive minimum full recording duration in whole seconds. Applies
+          to media and transcripts. Must be less than or equal to duration_max when
+          both are supplied.
+        explode: true
+        in: query
+        name: duration_min
+        required: false
+        schema:
+          format: int64
+          maximum: 2147483647
+          minimum: 0
+          type: integer
+        style: form
+      - description: Inclusive maximum full recording duration in whole seconds. Applies
+          to media and transcripts.
+        explode: true
+        in: query
+        name: duration_max
+        required: false
+        schema:
+          format: int64
+          maximum: 2147483647
+          minimum: 0
+          type: integer
+        style: form
+      - description: Add per-filter facet options to each filterable section. Up to
+          50 options ordered by count. Transcript counts are approximate distinct-media
+          counts selected from candidates ranked by matching-segment frequency.
+        explode: true
+        in: query
+        name: facets
+        required: false
+        schema:
+          type: boolean
+        style: form
+      - explode: true
+        in: query
+        name: locale
+        required: false
+        schema:
+          enum:
+          - ar
+          - en
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/search_200_response"
+          description: Search results grouped by type
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Invalid request
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Rate limit exceeded
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              explode: false
+              schema:
+                enum:
+                - "60"
+                type: string
+              style: simple
+      summary: Cross-type search preview
+      tags:
+      - Search
+components:
+  parameters:
+    Id:
+      explode: false
+      in: path
+      name: id
+      required: true
+      schema:
+        format: int64
+        type: integer
+      style: simple
+    MediumId:
+      explode: false
+      in: path
+      name: medium_id
+      required: true
+      schema:
+        format: int64
+        type: integer
+      style: simple
+    Language:
+      description: "Two-letter language code (e.g. `ar`, `en`)."
+      explode: false
+      in: path
+      name: language
+      required: true
+      schema:
+        pattern: "^[a-z]{2}$"
+        type: string
+      style: simple
+    Query:
+      description: "Full-text query (minimum 3 searchable characters, maximum 500\
+        \ characters including whitespace)."
+      explode: true
+      in: query
+      name: q
+      required: false
+      schema:
+        maxLength: 500
+        type: string
+      style: form
+    Page:
+      description: Page number. Search-mode requests (with `q`) are clamped to page
+        100; `current_page` in the response reflects the served page.
+      explode: true
+      in: query
+      name: page
+      required: false
+      schema:
+        format: int64
+        minimum: 1
+        type: integer
+      style: form
+    PerPage:
+      explode: true
+      in: query
+      name: per_page
+      required: false
+      schema:
+        default: 10
+        format: int64
+        maximum: 100
+        minimum: 1
+        type: integer
+      style: form
+    Fields:
+      description: Comma-separated attribute whitelist; `id` is always included.
+      explode: true
+      in: query
+      name: fields
+      required: false
+      schema:
+        type: string
+      style: form
+    Embed:
+      description: "Comma-separated associations to inline (e.g. `speakers,channels`)."
+      explode: true
+      in: query
+      name: embed
+      required: false
+      schema:
+        type: string
+      style: form
+    Locale:
+      explode: true
+      in: query
+      name: locale
+      required: false
+      schema:
+        enum:
+        - ar
+        - en
+        type: string
+      style: form
+    IncludeEmpty:
+      description: "Include speakers, channels, and playlists with no linked media.\
+        \ By default only records with media_count greater than zero are listed."
+      explode: true
+      in: query
+      name: include_empty
+      required: false
+      schema:
+        type: boolean
+      style: form
+  responses:
+    SpeakerCollection:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/listSpeakers_200_response"
+      description: A page of speakers
+    ChannelCollection:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/listChannels_200_response"
+      description: A page of channels
+    PlaylistCollection:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/listPlaylists_200_response"
+      description: A page of playlists
+    MediumCollection:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/listMedia_200_response"
+      description: A page of media
+    BadRequest:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+      description: Invalid request
+    NotFound:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+      description: Resource not found
+    TooManyRequests:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          explode: false
+          schema:
+            enum:
+            - "60"
+            type: string
+          style: simple
+  schemas:
+    Pagination:
+      description: "Page metadata. Collection and default transcript responses include\
+        \ the full set; transcript search responses include only `next_page`. In search\
+        \ mode `total_pages` is capped at 100 and `next_page` is null on the last\
+        \ served page, while `total_count` (and the `X-Total-Count` header) keep the\
+        \ full hit count — so `total_pages` can be smaller than `ceil(total_count\
+        \ / per_page)` on deep result sets."
+      example:
+        current_page: 4
+        per_page: 7
+        total_count: 1
+        total_pages: 1
+        next_page: 1
+        prev_page: 6
+      properties:
+        current_page:
+          format: int64
+          type: integer
+        per_page:
+          format: int64
+          type: integer
+        total_count:
+          format: int64
+          type: integer
+        total_pages:
+          format: int64
+          type: integer
+        next_page:
+          format: int64
+          nullable: true
+          type: integer
+        prev_page:
+          format: int64
+          nullable: true
+          type: integer
+      type: object
+    Error:
+      example:
+        error:
+          status: 7
+          code: code
+          message: message
+          documentation_url: https://openapi-generator.tech
+      properties:
+        error:
+          $ref: "#/components/schemas/Error_error"
+      required:
+      - error
+      type: object
+    Speaker:
+      example:
+        id: 0
+        name: name
+        bio: bio
+        url: https://openapi-generator.tech
+        countries:
+        - code: code
+          name: name
+        - code: code
+          name: name
+        channels_count: 6
+        media_count: 1
+        playlists_count: 5
+        hours_count: 5
+        social_links:
+          key: social_links
+        image_urls:
+          key: https://openapi-generator.tech
+        channels:
+        - id: 2
+          name: name
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 7
+          hours_count: 9
+          playlists_count: 3
+          speakers_count: 2
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          profile_urls:
+            key: https://openapi-generator.tech
+          cover_url: cover_url
+          speakers:
+          - null
+          - null
+        - id: 2
+          name: name
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 7
+          hours_count: 9
+          playlists_count: 3
+          speakers_count: 2
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          profile_urls:
+            key: https://openapi-generator.tech
+          cover_url: cover_url
+          speakers:
+          - null
+          - null
+      properties:
+        id:
+          format: int64
+          type: integer
+        name:
+          type: string
+        bio:
+          nullable: true
+          type: string
+        url:
+          description: Localized Faqieh webpage URL for this speaker.
+          format: uri
+          type: string
+        countries:
+          description: "Country codes and localized names, ordered by ISO code. Names\
+            \ follow the response locale. An empty array means unassigned."
+          items:
+            $ref: "#/components/schemas/Speaker_countries_inner"
+          type: array
+        channels_count:
+          format: int64
+          type: integer
+        media_count:
+          format: int64
+          type: integer
+        playlists_count:
+          format: int64
+          type: integer
+        hours_count:
+          format: int64
+          type: integer
+        social_links:
+          additionalProperties:
+            type: string
+          type: object
+        image_urls:
+          additionalProperties:
+            format: uri
+            type: string
+          nullable: true
+          type: object
+        channels:
+          items:
+            $ref: "#/components/schemas/Channel"
+          type: array
+      required:
+      - id
+      type: object
+    Channel:
+      example:
+        id: 2
+        name: name
+        description: description
+        platform: youtube
+        platform_id: platform_id
+        source_available: true
+        source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+        media_count: 7
+        hours_count: 9
+        playlists_count: 3
+        speakers_count: 2
+        platform_label: platform_label
+        url: https://openapi-generator.tech
+        source_url: https://openapi-generator.tech
+        profile_urls:
+          key: https://openapi-generator.tech
+        cover_url: cover_url
+        speakers:
+        - null
+        - null
+      properties:
+        id:
+          format: int64
+          type: integer
+        name:
+          type: string
+        description:
+          nullable: true
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        platform_id:
+          type: string
+        source_available:
+          type: boolean
+        source_unavailable_at:
+          format: date-time
+          nullable: true
+          type: string
+        media_count:
+          format: int64
+          type: integer
+        hours_count:
+          format: int64
+          type: integer
+        playlists_count:
+          format: int64
+          type: integer
+        speakers_count:
+          format: int64
+          type: integer
+        platform_label:
+          type: string
+        url:
+          description: Localized Faqieh webpage URL for this channel.
+          format: uri
+          type: string
+        source_url:
+          description: Original source URL; equals url when platform is faqieh.
+          format: uri
+          type: string
+        profile_urls:
+          additionalProperties:
+            format: uri
+            type: string
+          nullable: true
+          type: object
+        cover_url:
+          nullable: true
+          type: string
+        speakers:
+          items:
+            $ref: "#/components/schemas/Speaker"
+          type: array
+      required:
+      - id
+      type: object
+    Playlist:
+      example:
+        id: 0
+        title: title
+        description: description
+        platform: youtube
+        platform_id: platform_id
+        dominant_color: dominant_color
+        published_at: 2000-01-23T04:56:07.000+00:00
+        source_available: true
+        source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+        media_count: 6
+        hours_count: 1
+        channels_count: 5
+        speakers_count: 5
+        platform_label: platform_label
+        url: https://openapi-generator.tech
+        source_url: https://openapi-generator.tech
+        thumbnail_urls:
+          key: https://openapi-generator.tech
+        speakers:
+        - id: 0
+          name: name
+          bio: bio
+          url: https://openapi-generator.tech
+          countries:
+          - code: code
+            name: name
+          - code: code
+            name: name
+          channels_count: 6
+          media_count: 1
+          playlists_count: 5
+          hours_count: 5
+          social_links:
+            key: social_links
+          image_urls:
+            key: https://openapi-generator.tech
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+        - id: 0
+          name: name
+          bio: bio
+          url: https://openapi-generator.tech
+          countries:
+          - code: code
+            name: name
+          - code: code
+            name: name
+          channels_count: 6
+          media_count: 1
+          playlists_count: 5
+          hours_count: 5
+          social_links:
+            key: social_links
+          image_urls:
+            key: https://openapi-generator.tech
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+        channels:
+        - id: 2
+          name: name
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 7
+          hours_count: 9
+          playlists_count: 3
+          speakers_count: 2
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          profile_urls:
+            key: https://openapi-generator.tech
+          cover_url: cover_url
+          speakers:
+          - null
+          - null
+        - id: 2
+          name: name
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 7
+          hours_count: 9
+          playlists_count: 3
+          speakers_count: 2
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          profile_urls:
+            key: https://openapi-generator.tech
+          cover_url: cover_url
+          speakers:
+          - null
+          - null
+      properties:
+        id:
+          format: int64
+          type: integer
+        title:
+          type: string
+        description:
+          nullable: true
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        platform_id:
+          type: string
+        dominant_color:
+          nullable: true
+          type: string
+        published_at:
+          format: date-time
+          nullable: true
+          type: string
+        source_available:
+          type: boolean
+        source_unavailable_at:
+          format: date-time
+          nullable: true
+          type: string
+        media_count:
+          format: int64
+          type: integer
+        hours_count:
+          format: int64
+          type: integer
+        channels_count:
+          format: int64
+          type: integer
+        speakers_count:
+          format: int64
+          type: integer
+        platform_label:
+          type: string
+        url:
+          description: Localized Faqieh webpage URL for this playlist.
+          format: uri
+          type: string
+        source_url:
+          description: Original source URL; equals url when platform is faqieh.
+          format: uri
+          type: string
+        thumbnail_urls:
+          additionalProperties:
+            format: uri
+            type: string
+          nullable: true
+          type: object
+        speakers:
+          items:
+            $ref: "#/components/schemas/Speaker"
+          type: array
+        channels:
+          items:
+            $ref: "#/components/schemas/Channel"
+          type: array
+      required:
+      - id
+      type: object
+    Medium:
+      example:
+        id: 0
+        title: title
+        description: description
+        platform: youtube
+        platform_id: platform_id
+        audio_url: audio_url
+        duration: 6
+        published_at: 2000-01-23T04:56:07.000+00:00
+        source_available: true
+        source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+        speakers_count: 1
+        channels_count: 5
+        playlists_count: 5
+        platform_label: platform_label
+        url: https://openapi-generator.tech
+        source_url: https://openapi-generator.tech
+        duration_label: duration_label
+        has_audio: true
+        has_transcript: true
+        thumbnail_urls:
+          key: https://openapi-generator.tech
+        transcripts:
+        - language: language
+          url: https://openapi-generator.tech
+          segments_count: 2
+          download_urls:
+            txt: https://openapi-generator.tech
+            srt: https://openapi-generator.tech
+            pdf: https://openapi-generator.tech
+        - language: language
+          url: https://openapi-generator.tech
+          segments_count: 2
+          download_urls:
+            txt: https://openapi-generator.tech
+            srt: https://openapi-generator.tech
+            pdf: https://openapi-generator.tech
+        speakers:
+        - id: 0
+          name: name
+          bio: bio
+          url: https://openapi-generator.tech
+          countries:
+          - code: code
+            name: name
+          - code: code
+            name: name
+          channels_count: 6
+          media_count: 1
+          playlists_count: 5
+          hours_count: 5
+          social_links:
+            key: social_links
+          image_urls:
+            key: https://openapi-generator.tech
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+        - id: 0
+          name: name
+          bio: bio
+          url: https://openapi-generator.tech
+          countries:
+          - code: code
+            name: name
+          - code: code
+            name: name
+          channels_count: 6
+          media_count: 1
+          playlists_count: 5
+          hours_count: 5
+          social_links:
+            key: social_links
+          image_urls:
+            key: https://openapi-generator.tech
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+        channels:
+        - id: 2
+          name: name
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 7
+          hours_count: 9
+          playlists_count: 3
+          speakers_count: 2
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          profile_urls:
+            key: https://openapi-generator.tech
+          cover_url: cover_url
+          speakers:
+          - null
+          - null
+        - id: 2
+          name: name
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 7
+          hours_count: 9
+          playlists_count: 3
+          speakers_count: 2
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          profile_urls:
+            key: https://openapi-generator.tech
+          cover_url: cover_url
+          speakers:
+          - null
+          - null
+        playlists:
+        - id: 0
+          title: title
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          dominant_color: dominant_color
+          published_at: 2000-01-23T04:56:07.000+00:00
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 6
+          hours_count: 1
+          channels_count: 5
+          speakers_count: 5
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          thumbnail_urls:
+            key: https://openapi-generator.tech
+          speakers:
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+        - id: 0
+          title: title
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          dominant_color: dominant_color
+          published_at: 2000-01-23T04:56:07.000+00:00
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 6
+          hours_count: 1
+          channels_count: 5
+          speakers_count: 5
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          thumbnail_urls:
+            key: https://openapi-generator.tech
+          speakers:
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+      properties:
+        id:
+          format: int64
+          type: integer
+        title:
+          type: string
+        description:
+          nullable: true
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        platform_id:
+          type: string
+        audio_url:
+          nullable: true
+          type: string
+        duration:
+          format: int64
+          nullable: true
+          type: integer
+        published_at:
+          format: date-time
+          nullable: true
+          type: string
+        source_available:
+          type: boolean
+        source_unavailable_at:
+          format: date-time
+          nullable: true
+          type: string
+        speakers_count:
+          format: int64
+          type: integer
+        channels_count:
+          format: int64
+          type: integer
+        playlists_count:
+          format: int64
+          type: integer
+        platform_label:
+          type: string
+        url:
+          description: Localized Faqieh webpage URL for this recording.
+          format: uri
+          type: string
+        source_url:
+          description: Original source URL; equals url when platform is faqieh.
+          format: uri
+          type: string
+        duration_label:
+          nullable: true
+          type: string
+        has_audio:
+          type: boolean
+        has_transcript:
+          type: boolean
+        thumbnail_urls:
+          additionalProperties:
+            format: uri
+            type: string
+          nullable: true
+          type: object
+        transcripts:
+          items:
+            $ref: "#/components/schemas/TranscriptSummary"
+          type: array
+        speakers:
+          items:
+            $ref: "#/components/schemas/Speaker"
+          type: array
+        channels:
+          items:
+            $ref: "#/components/schemas/Channel"
+          type: array
+        playlists:
+          items:
+            $ref: "#/components/schemas/Playlist"
+          type: array
+      required:
+      - id
+      type: object
+    Platform:
+      enum:
+      - youtube
+      - faqieh
+      type: string
+    ImageUrls:
+      additionalProperties:
+        format: uri
+        type: string
+      nullable: true
+      type: object
+    DownloadUrls:
+      example:
+        txt: https://openapi-generator.tech
+        srt: https://openapi-generator.tech
+        pdf: https://openapi-generator.tech
+      properties:
+        txt:
+          format: uri
+          type: string
+        srt:
+          format: uri
+          type: string
+        pdf:
+          format: uri
+          type: string
+      required:
+      - pdf
+      - srt
+      - txt
+      type: object
+    TranscriptSummary:
+      example:
+        language: language
+        url: https://openapi-generator.tech
+        segments_count: 2
+        download_urls:
+          txt: https://openapi-generator.tech
+          srt: https://openapi-generator.tech
+          pdf: https://openapi-generator.tech
+      properties:
+        language:
+          type: string
+        url:
+          description: Localized Faqieh webpage URL for the recording containing this
+            transcript.
+          format: uri
+          type: string
+        segments_count:
+          format: int64
+          type: integer
+        download_urls:
+          $ref: "#/components/schemas/DownloadUrls"
+      required:
+      - download_urls
+      - language
+      - url
+      type: object
+    TranscriptDetail:
+      example:
+        language: language
+        medium_id: 0
+        url: https://openapi-generator.tech
+        segments_count: 6
+        download_urls:
+          txt: https://openapi-generator.tech
+          srt: https://openapi-generator.tech
+          pdf: https://openapi-generator.tech
+        segments:
+        - id: 1
+          url: https://openapi-generator.tech
+          content: content
+          highlighted_content: highlighted_content
+          start_time: 5.962133916683182
+          end_time: 5.637376656633329
+          formatted_timestamp: formatted_timestamp
+        - id: 1
+          url: https://openapi-generator.tech
+          content: content
+          highlighted_content: highlighted_content
+          start_time: 5.962133916683182
+          end_time: 5.637376656633329
+          formatted_timestamp: formatted_timestamp
+      properties:
+        language:
+          type: string
+        medium_id:
+          format: int64
+          type: integer
+        url:
+          description: Localized Faqieh webpage URL for the recording containing this
+            transcript.
+          format: uri
+          type: string
+        segments_count:
+          format: int64
+          type: integer
+        download_urls:
+          $ref: "#/components/schemas/DownloadUrls"
+        segments:
+          items:
+            $ref: "#/components/schemas/TranscriptSegment"
+          type: array
+      required:
+      - download_urls
+      - language
+      - medium_id
+      - segments
+      - segments_count
+      - url
+      type: object
+    TranscriptSegment:
+      example:
+        id: 1
+        url: https://openapi-generator.tech
+        content: content
+        highlighted_content: highlighted_content
+        start_time: 5.962133916683182
+        end_time: 5.637376656633329
+        formatted_timestamp: formatted_timestamp
+      properties:
+        id:
+          format: int64
+          type: integer
+        url:
+          description: Localized Faqieh webpage URL with t set to the segment's start
+            time in seconds.
+          format: uri
+          type: string
+        content:
+          nullable: true
+          type: string
+        highlighted_content:
+          description: "Content with `<mark>` tags around query matches, as rendered\
+            \ by the web UI. Null when the segment is not part of a search result\
+            \ (for example plain transcript listings)."
+          nullable: true
+          type: string
+        start_time:
+          type: number
+        end_time:
+          type: number
+        formatted_timestamp:
+          type: string
+      required:
+      - id
+      type: object
+    TranscriptSearchResult:
+      description: "Segment hit returned by the global /search endpoint when types\
+        \ includes `transcripts`. Carries enough context (`medium_id`, `medium_title`,\
+        \ `medium_url`, `transcript_id`, `language`, `transcript_url`) for a client\
+        \ to navigate back to the medium or fetch the surrounding transcript. Use\
+        \ `url` for a timestamped Faqieh webpage link; `medium_url` and `transcript_url`\
+        \ are API endpoints."
+      properties:
+        id:
+          format: int64
+          type: integer
+        url:
+          description: Localized Faqieh webpage URL with t set to the segment's start
+            time in seconds.
+          format: uri
+          type: string
+        content:
+          nullable: true
+          type: string
+        highlighted_content:
+          description: "Content with `<mark>` tags around query matches, as rendered\
+            \ by the web UI. Null when the segment is not part of a search result\
+            \ (for example plain transcript listings)."
+          nullable: true
+          type: string
+        start_time:
+          type: number
+        end_time:
+          type: number
+        formatted_timestamp:
+          type: string
+        transcript_id:
+          format: int64
+          type: integer
+        language:
+          type: string
+        medium_id:
+          format: int64
+          type: integer
+        medium_title:
+          type: string
+        medium_url:
+          format: uri
+          type: string
+        transcript_url:
+          format: uri
+          type: string
+      required:
+      - id
+      - language
+      - medium_id
+      - medium_title
+      - medium_url
+      - transcript_id
+      - transcript_url
+      - url
+      type: object
+    SearchSection:
+      example:
+        results:
+        - "{}"
+        - "{}"
+        next_page: 0
+        facets:
+          speakers:
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          playlists:
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          channels:
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+          - id: 6
+            name: name
+            count: 1
+      properties:
+        results:
+          items:
+            type: object
+          type: array
+        next_page:
+          format: int64
+          nullable: true
+          type: integer
+        facets:
+          $ref: "#/components/schemas/SearchSection_facets"
+      required:
+      - next_page
+      - results
+      type: object
+    FacetOption:
+      additionalProperties: false
+      example:
+        id: 6
+        name: name
+        count: 1
+      properties:
+        id:
+          format: int64
+          type: integer
+        name:
+          type: string
+        count:
+          format: int64
+          type: integer
+      required:
+      - count
+      - id
+      - name
+      type: object
+    listSpeakers_200_response:
+      example:
+        data:
+        - id: 0
+          name: name
+          bio: bio
+          url: https://openapi-generator.tech
+          countries:
+          - code: code
+            name: name
+          - code: code
+            name: name
+          channels_count: 6
+          media_count: 1
+          playlists_count: 5
+          hours_count: 5
+          social_links:
+            key: social_links
+          image_urls:
+            key: https://openapi-generator.tech
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+        - id: 0
+          name: name
+          bio: bio
+          url: https://openapi-generator.tech
+          countries:
+          - code: code
+            name: name
+          - code: code
+            name: name
+          channels_count: 6
+          media_count: 1
+          playlists_count: 5
+          hours_count: 5
+          social_links:
+            key: social_links
+          image_urls:
+            key: https://openapi-generator.tech
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+        pagination:
+          current_page: 4
+          per_page: 7
+          total_count: 1
+          total_pages: 1
+          next_page: 1
+          prev_page: 6
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/Speaker"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+      - data
+      - pagination
+      type: object
+    getSpeaker_200_response:
+      example:
+        data:
+          id: 0
+          name: name
+          bio: bio
+          url: https://openapi-generator.tech
+          countries:
+          - code: code
+            name: name
+          - code: code
+            name: name
+          channels_count: 6
+          media_count: 1
+          playlists_count: 5
+          hours_count: 5
+          social_links:
+            key: social_links
+          image_urls:
+            key: https://openapi-generator.tech
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+      properties:
+        data:
+          $ref: "#/components/schemas/Speaker"
+      required:
+      - data
+      type: object
+    listChannels_200_response:
+      example:
+        data:
+        - id: 2
+          name: name
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 7
+          hours_count: 9
+          playlists_count: 3
+          speakers_count: 2
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          profile_urls:
+            key: https://openapi-generator.tech
+          cover_url: cover_url
+          speakers:
+          - null
+          - null
+        - id: 2
+          name: name
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 7
+          hours_count: 9
+          playlists_count: 3
+          speakers_count: 2
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          profile_urls:
+            key: https://openapi-generator.tech
+          cover_url: cover_url
+          speakers:
+          - null
+          - null
+        pagination:
+          current_page: 4
+          per_page: 7
+          total_count: 1
+          total_pages: 1
+          next_page: 1
+          prev_page: 6
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/Channel"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+      - data
+      - pagination
+      type: object
+    getChannel_200_response:
+      example:
+        data:
+          id: 2
+          name: name
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 7
+          hours_count: 9
+          playlists_count: 3
+          speakers_count: 2
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          profile_urls:
+            key: https://openapi-generator.tech
+          cover_url: cover_url
+          speakers:
+          - null
+          - null
+      properties:
+        data:
+          $ref: "#/components/schemas/Channel"
+      required:
+      - data
+      type: object
+    listPlaylists_200_response:
+      example:
+        data:
+        - id: 0
+          title: title
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          dominant_color: dominant_color
+          published_at: 2000-01-23T04:56:07.000+00:00
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 6
+          hours_count: 1
+          channels_count: 5
+          speakers_count: 5
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          thumbnail_urls:
+            key: https://openapi-generator.tech
+          speakers:
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+        - id: 0
+          title: title
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          dominant_color: dominant_color
+          published_at: 2000-01-23T04:56:07.000+00:00
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 6
+          hours_count: 1
+          channels_count: 5
+          speakers_count: 5
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          thumbnail_urls:
+            key: https://openapi-generator.tech
+          speakers:
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+        pagination:
+          current_page: 4
+          per_page: 7
+          total_count: 1
+          total_pages: 1
+          next_page: 1
+          prev_page: 6
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/Playlist"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+      - data
+      - pagination
+      type: object
+    getPlaylist_200_response:
+      example:
+        data:
+          id: 0
+          title: title
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          dominant_color: dominant_color
+          published_at: 2000-01-23T04:56:07.000+00:00
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          media_count: 6
+          hours_count: 1
+          channels_count: 5
+          speakers_count: 5
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          thumbnail_urls:
+            key: https://openapi-generator.tech
+          speakers:
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+      properties:
+        data:
+          $ref: "#/components/schemas/Playlist"
+      required:
+      - data
+      type: object
+    listMedia_200_response:
+      example:
+        data:
+        - id: 0
+          title: title
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          audio_url: audio_url
+          duration: 6
+          published_at: 2000-01-23T04:56:07.000+00:00
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          speakers_count: 1
+          channels_count: 5
+          playlists_count: 5
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          duration_label: duration_label
+          has_audio: true
+          has_transcript: true
+          thumbnail_urls:
+            key: https://openapi-generator.tech
+          transcripts:
+          - language: language
+            url: https://openapi-generator.tech
+            segments_count: 2
+            download_urls:
+              txt: https://openapi-generator.tech
+              srt: https://openapi-generator.tech
+              pdf: https://openapi-generator.tech
+          - language: language
+            url: https://openapi-generator.tech
+            segments_count: 2
+            download_urls:
+              txt: https://openapi-generator.tech
+              srt: https://openapi-generator.tech
+              pdf: https://openapi-generator.tech
+          speakers:
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          playlists:
+          - id: 0
+            title: title
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            dominant_color: dominant_color
+            published_at: 2000-01-23T04:56:07.000+00:00
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 6
+            hours_count: 1
+            channels_count: 5
+            speakers_count: 5
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            thumbnail_urls:
+              key: https://openapi-generator.tech
+            speakers:
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            title: title
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            dominant_color: dominant_color
+            published_at: 2000-01-23T04:56:07.000+00:00
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 6
+            hours_count: 1
+            channels_count: 5
+            speakers_count: 5
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            thumbnail_urls:
+              key: https://openapi-generator.tech
+            speakers:
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+        - id: 0
+          title: title
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          audio_url: audio_url
+          duration: 6
+          published_at: 2000-01-23T04:56:07.000+00:00
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          speakers_count: 1
+          channels_count: 5
+          playlists_count: 5
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          duration_label: duration_label
+          has_audio: true
+          has_transcript: true
+          thumbnail_urls:
+            key: https://openapi-generator.tech
+          transcripts:
+          - language: language
+            url: https://openapi-generator.tech
+            segments_count: 2
+            download_urls:
+              txt: https://openapi-generator.tech
+              srt: https://openapi-generator.tech
+              pdf: https://openapi-generator.tech
+          - language: language
+            url: https://openapi-generator.tech
+            segments_count: 2
+            download_urls:
+              txt: https://openapi-generator.tech
+              srt: https://openapi-generator.tech
+              pdf: https://openapi-generator.tech
+          speakers:
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          playlists:
+          - id: 0
+            title: title
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            dominant_color: dominant_color
+            published_at: 2000-01-23T04:56:07.000+00:00
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 6
+            hours_count: 1
+            channels_count: 5
+            speakers_count: 5
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            thumbnail_urls:
+              key: https://openapi-generator.tech
+            speakers:
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            title: title
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            dominant_color: dominant_color
+            published_at: 2000-01-23T04:56:07.000+00:00
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 6
+            hours_count: 1
+            channels_count: 5
+            speakers_count: 5
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            thumbnail_urls:
+              key: https://openapi-generator.tech
+            speakers:
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+        pagination:
+          current_page: 4
+          per_page: 7
+          total_count: 1
+          total_pages: 1
+          next_page: 1
+          prev_page: 6
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/Medium"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+      - data
+      - pagination
+      type: object
+    getMedium_200_response:
+      example:
+        data:
+          id: 0
+          title: title
+          description: description
+          platform: youtube
+          platform_id: platform_id
+          audio_url: audio_url
+          duration: 6
+          published_at: 2000-01-23T04:56:07.000+00:00
+          source_available: true
+          source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+          speakers_count: 1
+          channels_count: 5
+          playlists_count: 5
+          platform_label: platform_label
+          url: https://openapi-generator.tech
+          source_url: https://openapi-generator.tech
+          duration_label: duration_label
+          has_audio: true
+          has_transcript: true
+          thumbnail_urls:
+            key: https://openapi-generator.tech
+          transcripts:
+          - language: language
+            url: https://openapi-generator.tech
+            segments_count: 2
+            download_urls:
+              txt: https://openapi-generator.tech
+              srt: https://openapi-generator.tech
+              pdf: https://openapi-generator.tech
+          - language: language
+            url: https://openapi-generator.tech
+            segments_count: 2
+            download_urls:
+              txt: https://openapi-generator.tech
+              srt: https://openapi-generator.tech
+              pdf: https://openapi-generator.tech
+          speakers:
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            name: name
+            bio: bio
+            url: https://openapi-generator.tech
+            countries:
+            - code: code
+              name: name
+            - code: code
+              name: name
+            channels_count: 6
+            media_count: 1
+            playlists_count: 5
+            hours_count: 5
+            social_links:
+              key: social_links
+            image_urls:
+              key: https://openapi-generator.tech
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          channels:
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          - id: 2
+            name: name
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 7
+            hours_count: 9
+            playlists_count: 3
+            speakers_count: 2
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            profile_urls:
+              key: https://openapi-generator.tech
+            cover_url: cover_url
+            speakers:
+            - null
+            - null
+          playlists:
+          - id: 0
+            title: title
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            dominant_color: dominant_color
+            published_at: 2000-01-23T04:56:07.000+00:00
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 6
+            hours_count: 1
+            channels_count: 5
+            speakers_count: 5
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            thumbnail_urls:
+              key: https://openapi-generator.tech
+            speakers:
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+          - id: 0
+            title: title
+            description: description
+            platform: youtube
+            platform_id: platform_id
+            dominant_color: dominant_color
+            published_at: 2000-01-23T04:56:07.000+00:00
+            source_available: true
+            source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+            media_count: 6
+            hours_count: 1
+            channels_count: 5
+            speakers_count: 5
+            platform_label: platform_label
+            url: https://openapi-generator.tech
+            source_url: https://openapi-generator.tech
+            thumbnail_urls:
+              key: https://openapi-generator.tech
+            speakers:
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            - id: 0
+              name: name
+              bio: bio
+              url: https://openapi-generator.tech
+              countries:
+              - code: code
+                name: name
+              - code: code
+                name: name
+              channels_count: 6
+              media_count: 1
+              playlists_count: 5
+              hours_count: 5
+              social_links:
+                key: social_links
+              image_urls:
+                key: https://openapi-generator.tech
+              channels:
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+              - id: 2
+                name: name
+                description: description
+                platform: youtube
+                platform_id: platform_id
+                source_available: true
+                source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+                media_count: 7
+                hours_count: 9
+                playlists_count: 3
+                speakers_count: 2
+                platform_label: platform_label
+                url: https://openapi-generator.tech
+                source_url: https://openapi-generator.tech
+                profile_urls:
+                  key: https://openapi-generator.tech
+                cover_url: cover_url
+                speakers:
+                - null
+                - null
+            channels:
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+            - id: 2
+              name: name
+              description: description
+              platform: youtube
+              platform_id: platform_id
+              source_available: true
+              source_unavailable_at: 2000-01-23T04:56:07.000+00:00
+              media_count: 7
+              hours_count: 9
+              playlists_count: 3
+              speakers_count: 2
+              platform_label: platform_label
+              url: https://openapi-generator.tech
+              source_url: https://openapi-generator.tech
+              profile_urls:
+                key: https://openapi-generator.tech
+              cover_url: cover_url
+              speakers:
+              - null
+              - null
+      properties:
+        data:
+          $ref: "#/components/schemas/Medium"
+      required:
+      - data
+      type: object
+    listTranscripts_200_response:
+      example:
+        data:
+        - language: language
+          url: https://openapi-generator.tech
+          segments_count: 2
+          download_urls:
+            txt: https://openapi-generator.tech
+            srt: https://openapi-generator.tech
+            pdf: https://openapi-generator.tech
+        - language: language
+          url: https://openapi-generator.tech
+          segments_count: 2
+          download_urls:
+            txt: https://openapi-generator.tech
+            srt: https://openapi-generator.tech
+            pdf: https://openapi-generator.tech
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/TranscriptSummary"
+          type: array
+      required:
+      - data
+      type: object
+    getTranscript_200_response:
+      example:
+        data:
+          language: language
+          medium_id: 0
+          url: https://openapi-generator.tech
+          segments_count: 6
+          download_urls:
+            txt: https://openapi-generator.tech
+            srt: https://openapi-generator.tech
+            pdf: https://openapi-generator.tech
+          segments:
+          - id: 1
+            url: https://openapi-generator.tech
+            content: content
+            highlighted_content: highlighted_content
+            start_time: 5.962133916683182
+            end_time: 5.637376656633329
+            formatted_timestamp: formatted_timestamp
+          - id: 1
+            url: https://openapi-generator.tech
+            content: content
+            highlighted_content: highlighted_content
+            start_time: 5.962133916683182
+            end_time: 5.637376656633329
+            formatted_timestamp: formatted_timestamp
+        pagination:
+          current_page: 4
+          per_page: 7
+          total_count: 1
+          total_pages: 1
+          next_page: 1
+          prev_page: 6
+      properties:
+        data:
+          $ref: "#/components/schemas/TranscriptDetail"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+      - data
+      type: object
+    downloadTranscript_202_response:
+      example:
+        status: preparing
+      properties:
+        status:
+          enum:
+          - preparing
+          type: string
+      required:
+      - status
+      type: object
+    search_200_response:
+      example:
+        query: query
+        data:
+          key:
+            results:
+            - "{}"
+            - "{}"
+            next_page: 0
+            facets:
+              speakers:
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              playlists:
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              channels:
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+              - id: 6
+                name: name
+                count: 1
+      properties:
+        query:
+          type: string
+        data:
+          additionalProperties:
+            $ref: "#/components/schemas/SearchSection"
+          type: object
+      required:
+      - data
+      - query
+      type: object
+    Error_error:
+      example:
+        status: 7
+        code: code
+        message: message
+        documentation_url: https://openapi-generator.tech
+      properties:
+        status:
+          format: int64
+          type: integer
+        code:
+          type: string
+        message:
+          type: string
+        documentation_url:
+          description: Link to the API reference.
+          format: uri
+          type: string
+      required:
+      - code
+      - documentation_url
+      - message
+      - status
+      type: object
+    Speaker_countries_inner:
+      additionalProperties: false
+      example:
+        code: code
+        name: name
+      properties:
+        code:
+          description: ISO 3166-1 alpha-2 code.
+          pattern: "^[A-Z]{2}$"
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
+      type: object
+    SearchSection_facets:
+      additionalProperties: false
+      description: "Present only with `?facets=true`, and only on the filterable sections\
+        \ (`media`, `playlists`, `transcripts`)."
+      example:
+        speakers:
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        playlists:
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        channels:
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+        - id: 6
+          name: name
+          count: 1
+      properties:
+        speakers:
+          items:
+            $ref: "#/components/schemas/FacetOption"
+          maxItems: 50
+          type: array
+        playlists:
+          items:
+            $ref: "#/components/schemas/FacetOption"
+          maxItems: 50
+          type: array
+        channels:
+          items:
+            $ref: "#/components/schemas/FacetOption"
+          maxItems: 50
+          type: array
+      required:
+      - channels
+      - speakers
+      type: object

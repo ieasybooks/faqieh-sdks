@@ -1,0 +1,90 @@
+# Faqieh.Api.SpeakersApi
+
+All URIs are relative to *https://faqieh.com/api/v1*
+
+| Method | HTTP request | Description |
+|--------|--------------|-------------|
+| [**GetSpeaker**](SpeakersApi.md#getspeaker) | **GET** /speakers/{id} | Get a speaker |
+| [**ListSpeakers**](SpeakersApi.md#listspeakers) | **GET** /speakers | List speakers |
+
+<a id="getspeaker"></a>
+# **GetSpeaker**
+> GetSpeaker200Response GetSpeaker (long id, string fields = null, string embed = null, string locale = null)
+
+Get a speaker
+
+
+### Parameters
+
+| Name | Type | Description | Notes |
+|------|------|-------------|-------|
+| **id** | **long** |  |  |
+| **fields** | **string** | Comma-separated attribute whitelist; &#x60;id&#x60; is always included. | [optional]  |
+| **embed** | **string** | Comma-separated associations to inline (e.g. &#x60;speakers,channels&#x60;). | [optional]  |
+| **locale** | **string** |  | [optional]  |
+
+### Return type
+
+[**GetSpeaker200Response**](GetSpeaker200Response.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | A speaker |  -  |
+| **404** | Resource not found |  -  |
+| **429** | Rate limit exceeded |  * Retry-After - Seconds to wait before retrying. <br>  |
+
+[[Back to top]](#) [[Back to API list]](../../README.md#documentation-for-api-endpoints) [[Back to Model list]](../../README.md#documentation-for-models) [[Back to README]](../../README.md)
+
+<a id="listspeakers"></a>
+# **ListSpeakers**
+> ListSpeakers200Response ListSpeakers (string q = null, long page = null, long perPage = null, string fields = null, string embed = null, string locale = null, bool includeEmpty = null)
+
+List speakers
+
+
+### Parameters
+
+| Name | Type | Description | Notes |
+|------|------|-------------|-------|
+| **q** | **string** | Full-text query (minimum 3 searchable characters, maximum 500 characters including whitespace). | [optional]  |
+| **page** | **long** | Page number. Search-mode requests (with &#x60;q&#x60;) are clamped to page 100; &#x60;current_page&#x60; in the response reflects the served page. | [optional]  |
+| **perPage** | **long** |  | [optional] [default to 10] |
+| **fields** | **string** | Comma-separated attribute whitelist; &#x60;id&#x60; is always included. | [optional]  |
+| **embed** | **string** | Comma-separated associations to inline (e.g. &#x60;speakers,channels&#x60;). | [optional]  |
+| **locale** | **string** |  | [optional]  |
+| **includeEmpty** | **bool** | Include speakers, channels, and playlists with no linked media. By default only records with media_count greater than zero are listed. | [optional]  |
+
+### Return type
+
+[**ListSpeakers200Response**](ListSpeakers200Response.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | A page of speakers |  -  |
+| **400** | Invalid request |  -  |
+| **429** | Rate limit exceeded |  * Retry-After - Seconds to wait before retrying. <br>  |
+
+[[Back to top]](#) [[Back to API list]](../../README.md#documentation-for-api-endpoints) [[Back to Model list]](../../README.md#documentation-for-models) [[Back to README]](../../README.md)
+

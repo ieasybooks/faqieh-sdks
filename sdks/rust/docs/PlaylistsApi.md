@@ -1,0 +1,77 @@
+# \PlaylistsApi
+
+All URIs are relative to *https://faqieh.com/api/v1*
+
+Method | HTTP request | Description
+------------- | ------------- | -------------
+[**get_playlist**](PlaylistsApi.md#get_playlist) | **GET** /playlists/{id} | Get a playlist
+[**list_playlists**](PlaylistsApi.md#list_playlists) | **GET** /playlists | List playlists
+
+
+
+## get_playlist
+
+> models::GetPlaylist200Response get_playlist(id, fields, embed, locale)
+Get a playlist
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **i64** |  | [required] |
+**fields** | Option<**String**> | Comma-separated attribute whitelist; `id` is always included. |  |
+**embed** | Option<**String**> | Comma-separated associations to inline (e.g. `speakers,channels`). |  |
+**locale** | Option<**String**> |  |  |
+
+### Return type
+
+[**models::GetPlaylist200Response**](getPlaylist_200_response.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_playlists
+
+> models::ListPlaylists200Response list_playlists(q, page, per_page, fields, embed, locale, include_empty, speaker_id, channel_id)
+List playlists
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**q** | Option<**String**> | Full-text query (minimum 3 searchable characters, maximum 500 characters including whitespace). |  |
+**page** | Option<**i64**> | Page number. Search-mode requests (with `q`) are clamped to page 100; `current_page` in the response reflects the served page. |  |
+**per_page** | Option<**i64**> |  |  |[default to 10]
+**fields** | Option<**String**> | Comma-separated attribute whitelist; `id` is always included. |  |
+**embed** | Option<**String**> | Comma-separated associations to inline (e.g. `speakers,channels`). |  |
+**locale** | Option<**String**> |  |  |
+**include_empty** | Option<**bool**> | Include speakers, channels, and playlists with no linked media. By default only records with media_count greater than zero are listed. |  |
+**speaker_id** | Option<**i64**> | Filter to playlists linked to this speaker. Takes precedence over `channel_id`; an unknown id returns 404. |  |
+**channel_id** | Option<**i64**> | Filter to playlists linked to this channel. Ignored when `speaker_id` is present; an unknown id returns 404. |  |
+
+### Return type
+
+[**models::ListPlaylists200Response**](listPlaylists_200_response.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
