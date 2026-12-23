@@ -205,6 +205,14 @@ paths:
             Filter to playlists linked to this channel. Ignored when
             `speaker_id` is present; an unknown id returns 404.
           schema: { type: integer }
+        - name: kind
+          in: query
+          description: Filter to playlists with this public kind. Unsupported values return 400.
+          schema: { $ref: "#/components/schemas/PlaylistKind" }
+        - name: category
+          in: query
+          description: Filter to playlists in this public subject category. Unsupported values return 400.
+          schema: { $ref: "#/components/schemas/PlaylistCategory" }
       responses:
         "200":
           $ref: "#/components/responses/PlaylistCollection"
@@ -241,6 +249,9 @@ paths:
       summary: List media
       description: >-
         Browse media by publication date, or search by relevance using q.
+        Optionally filter by speaker, channel, playlist, playlist kind, or
+        playlist category (matching media linked to any playlist with the
+        requested public classification).
       parameters:
         - $ref: "#/components/parameters/Query"
         - $ref: "#/components/parameters/Page"
@@ -268,6 +279,18 @@ paths:
             Filter to media linked to this playlist. Ignored when `speaker_id`
             or `channel_id` is present.
           schema: { type: integer }
+        - name: kind
+          in: query
+          description: >-
+            Filter to media belonging to at least one playlist with this public
+            kind. Can be combined with `category` and an owner filter.
+          schema: { $ref: "#/components/schemas/PlaylistKind" }
+        - name: category
+          in: query
+          description: >-
+            Filter to media belonging to at least one playlist with this public
+            subject category. Can be combined with `kind` and an owner filter.
+          schema: { $ref: "#/components/schemas/PlaylistCategory" }
       responses:
         "200":
           $ref: "#/components/responses/MediumCollection"
@@ -409,13 +432,16 @@ paths:
         to continue, following each section's `next_page` until null.
         Restrict types with `?types=`.
 
-        `speaker_ids[]` / `channel_ids[]` filter the `media`, `playlists`, and
-        `transcripts` sections; `playlist_ids[]` filters `media` and
-        `transcripts`. Ids within one filter are ORed, filters are ANDed.
+        `speaker_ids[]`, `channel_ids[]`, `kinds[]`, and `categories[]` filter
+        the `media`, `playlists`, and `transcripts` sections (`media` and
+        `transcripts` match across the union of each medium's playlists);
+        `playlist_ids[]` filters `media` and `transcripts`.
+        Values within one filter are ORed, filters are ANDed. `q` is always
+        required (enum filters do not enable queryless browse here).
         The `speakers` and `channels` sections ignore them.
-        Filter ids are constraints, not resources: unknown or out-of-range ids
-        match nothing instead of returning 404.
-        Each filter accepts at most 100 IDs. Oversized selections are rejected
+        Filter values are constraints, not resources: unknown, out-of-range, or
+        non-public values match nothing instead of returning 404.
+        Each filter accepts at most 100 values. Oversized selections are rejected
         before searching, without truncation.
 
         `published_from` / `published_to` filter `media` and `transcripts` by
@@ -470,6 +496,28 @@ paths:
             type: array
             maxItems: 100
             items: { type: integer }
+        - name: kinds[]
+          in: query
+          description: >-
+            Only return playlist, media, and transcript results matching any of
+            these public playlist kinds (media and transcripts match across the
+            union of each medium's playlists). The `speakers` and `channels`
+            sections ignore it.
+          schema:
+            type: array
+            maxItems: 100
+            items: { $ref: "#/components/schemas/PlaylistKind" }
+        - name: categories[]
+          in: query
+          description: >-
+            Only return playlist, media, and transcript results matching any of
+            these public playlist subject categories (media and transcripts
+            match across the union of each medium's playlists). The `speakers`
+            and `channels` sections ignore it.
+          schema:
+            type: array
+            maxItems: 100
+            items: { $ref: "#/components/schemas/PlaylistCategory" }
         - name: published_from
           in: query
           description: >-
@@ -758,6 +806,72 @@ components:
         channels_count: { type: integer }
         speakers_count: { type: integer }
         platform_label: { type: string }
+        kind:
+          type: string
+          nullable: true
+          description: >-
+            Public playlist format kind, or null when unclassified or not
+            publicly categorized.
+          enum:
+            - course
+            - book_reading
+            - programs
+            - podcast
+            - talks
+            - qa
+            - quran_recitation
+            - highlights
+            - null
+        kind_label:
+          type: string
+          nullable: true
+          description: Localized display label for kind, or null when kind is null.
+        category:
+          type: string
+          nullable: true
+          description: >-
+            Public subject category, or null when unclassified or not publicly
+            categorized.
+          enum:
+            - aqeedah
+            - tazkiyah
+            - tafsir
+            - quran_sciences
+            - tajwid_qiraat
+            - hadith_sharh
+            - hadith_sciences
+            - hadith_ilal
+            - sunnah_general
+            - usul_al_fiqh
+            - fiqh_qawaid
+            - fiqh_general
+            - fiqh_hanafi
+            - fiqh_maliki
+            - fiqh_shafii
+            - fiqh_hanbali
+            - faraid_wills
+            - islamic_economics
+            - islamic_politics
+            - seerah
+            - history_biographies
+            - nahw_sarf
+            - balaghah
+            - poetry_literature
+            - arabic_general
+            - intellectual_issues
+            - atheism
+            - feminism
+            - evolution
+            - family_society
+            - knowledge_methodology
+            - logic
+            - psychology
+            - other_sciences
+            - null
+        category_label:
+          type: string
+          nullable: true
+          description: Localized display label for category, or null when category is null.
         url:
           type: string
           format: uri
@@ -922,8 +1036,9 @@ components:
           type: object
           description: >-
             Present only with `?facets=true`, and only on the filterable
-            sections (`media`, `playlists`, `transcripts`).
-          required: [speakers, channels]
+            sections (`media`, `playlists`, `transcripts`). `playlists` appears
+            only on `media` and `transcripts`.
+          required: [speakers, channels, kinds, categories]
           additionalProperties: false
           properties:
             speakers:
@@ -938,6 +1053,14 @@ components:
               type: array
               maxItems: 50
               items: { $ref: "#/components/schemas/FacetOption" }
+            kinds:
+              type: array
+              maxItems: 50
+              items: { $ref: "#/components/schemas/EnumFacetOption" }
+            categories:
+              type: array
+              maxItems: 50
+              items: { $ref: "#/components/schemas/EnumFacetOption" }
     FacetOption:
       type: object
       required: [id, name, count]
@@ -946,3 +1069,59 @@ components:
         id: { type: integer }
         name: { type: string }
         count: { type: integer }
+    EnumFacetOption:
+      type: object
+      required: [value, label, count]
+      additionalProperties: false
+      properties:
+        value: { type: string }
+        label: { type: string }
+        count: { type: integer }
+    PlaylistKind:
+      type: string
+      enum:
+        - course
+        - book_reading
+        - programs
+        - podcast
+        - talks
+        - qa
+        - quran_recitation
+        - highlights
+    PlaylistCategory:
+      type: string
+      enum:
+        - aqeedah
+        - tazkiyah
+        - tafsir
+        - quran_sciences
+        - tajwid_qiraat
+        - hadith_sharh
+        - hadith_sciences
+        - hadith_ilal
+        - sunnah_general
+        - usul_al_fiqh
+        - fiqh_qawaid
+        - fiqh_general
+        - fiqh_hanafi
+        - fiqh_maliki
+        - fiqh_shafii
+        - fiqh_hanbali
+        - faraid_wills
+        - islamic_economics
+        - islamic_politics
+        - seerah
+        - history_biographies
+        - nahw_sarf
+        - balaghah
+        - poetry_literature
+        - arabic_general
+        - intellectual_issues
+        - atheism
+        - feminism
+        - evolution
+        - family_society
+        - knowledge_methodology
+        - logic
+        - psychology
+        - other_sciences
