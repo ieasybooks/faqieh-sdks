@@ -14,6 +14,11 @@
 #   - Collection (`/resource`) listed before element (`/resource/{id}`).
 #   - Each operation declares: operationId, tags, summary, parameters, responses.
 #   - Stable camelCase operationIds become kebab-case commands in the CLI.
+#   - Query parameter descriptions are reused verbatim by MCP tool schemas
+#     (`Mcp::ToolSchema`) and parsed by the CLI's flag help, which treats the
+#     first backticked token as the CLI value placeholder and leaves later
+#     backticks literal — use at most one backticked example value per query
+#     parameter description (never backtick other param or section names).
 #   - Responses always cover the success status and every error status the
 #     operation can actually emit (400 / 404 / 429); never document statuses
 #     the controller can't produce.
@@ -197,21 +202,25 @@ paths:
           in: query
           description: >-
             Filter to playlists linked to this speaker. Takes precedence over
-            `channel_id`; an unknown id returns 404.
+            channel_id; an unknown id returns 404.
           schema: { type: integer }
         - name: channel_id
           in: query
           description: >-
             Filter to playlists linked to this channel. Ignored when
-            `speaker_id` is present; an unknown id returns 404.
+            speaker_id is present; an unknown id returns 404.
           schema: { type: integer }
         - name: kind
           in: query
-          description: Filter to playlists with this public kind. Unsupported values return 400.
+          description: >-
+            Filter to playlists with this public kind (e.g. `course`).
+            Unsupported values return 400.
           schema: { $ref: "#/components/schemas/PlaylistKind" }
         - name: category
           in: query
-          description: Filter to playlists in this public subject category. Unsupported values return 400.
+          description: >-
+            Filter to playlists in this public subject category (e.g.
+            `fiqh_general`). Unsupported values return 400.
           schema: { $ref: "#/components/schemas/PlaylistCategory" }
       responses:
         "200":
@@ -263,7 +272,7 @@ paths:
           in: query
           description: >-
             Filter to media linked to this speaker. Takes precedence over
-            `channel_id` and `playlist_id`. The selected (highest-priority)
+            channel_id and playlist_id. The selected (highest-priority)
             filter 404s on an unknown id; ignored lower-priority params are
             not validated.
           schema: { type: integer }
@@ -271,25 +280,27 @@ paths:
           in: query
           description: >-
             Filter to media linked to this channel. Takes precedence over
-            `playlist_id`; ignored when `speaker_id` is present.
+            playlist_id; ignored when speaker_id is present.
           schema: { type: integer }
         - name: playlist_id
           in: query
           description: >-
-            Filter to media linked to this playlist. Ignored when `speaker_id`
-            or `channel_id` is present.
+            Filter to media linked to this playlist. Ignored when speaker_id
+            or channel_id is present.
           schema: { type: integer }
         - name: kind
           in: query
           description: >-
             Filter to media belonging to at least one playlist with this public
-            kind. Can be combined with `category` and an owner filter.
+            kind (e.g. `course`). Can be combined with category and an owner
+            filter.
           schema: { $ref: "#/components/schemas/PlaylistKind" }
         - name: category
           in: query
           description: >-
             Filter to media belonging to at least one playlist with this public
-            subject category. Can be combined with `kind` and an owner filter.
+            subject category (e.g. `fiqh_general`). Can be combined with kind
+            and an owner filter.
           schema: { $ref: "#/components/schemas/PlaylistCategory" }
       responses:
         "200":
@@ -469,8 +480,8 @@ paths:
         - name: types
           in: query
           description: >-
-            Comma-separated subset of `speakers,channels,playlists,media,transcripts`.
-            Defaults to all.
+            Comma-separated subset of speakers, channels, playlists, media, and
+            transcripts (e.g. `media,transcripts`). Defaults to all.
           schema: { type: string }
         - $ref: "#/components/parameters/Page"
         - name: speaker_ids[]
@@ -491,7 +502,7 @@ paths:
           in: query
           description: >-
             Only return media and transcript results belonging to any of these
-            playlists. The `playlists` section ignores it.
+            playlists. The playlists section ignores it.
           schema:
             type: array
             maxItems: 100
@@ -500,9 +511,9 @@ paths:
           in: query
           description: >-
             Only return playlist, media, and transcript results matching any of
-            these public playlist kinds (media and transcripts match across the
-            union of each medium's playlists). The `speakers` and `channels`
-            sections ignore it.
+            these public playlist kinds (e.g. `course`); media and transcripts
+            match across the union of each medium's playlists. The speakers and
+            channels sections ignore it.
           schema:
             type: array
             maxItems: 100
@@ -511,9 +522,9 @@ paths:
           in: query
           description: >-
             Only return playlist, media, and transcript results matching any of
-            these public playlist subject categories (media and transcripts
-            match across the union of each medium's playlists). The `speakers`
-            and `channels` sections ignore it.
+            these public playlist subject categories (e.g. `fiqh_general`);
+            media and transcripts match across the union of each medium's
+            playlists. The speakers and channels sections ignore it.
           schema:
             type: array
             maxItems: 100
@@ -597,8 +608,8 @@ components:
       name: page
       in: query
       description: >-
-        Page number. Search-mode requests (with `q`) are clamped to page 100;
-        `current_page` in the response reflects the served page.
+        Page number. Search-mode requests (with q) are clamped to page 100;
+        current_page in the response reflects the served page.
       schema: { type: integer, minimum: 1 }
     PerPage:
       name: per_page
@@ -607,7 +618,7 @@ components:
     Fields:
       name: fields
       in: query
-      description: Comma-separated attribute whitelist; `id` is always included.
+      description: Comma-separated attribute whitelist (e.g. `id,url`); id is always included.
       schema: { type: string }
     Embed:
       name: embed
@@ -617,6 +628,7 @@ components:
     Locale:
       name: locale
       in: query
+      description: Response locale (ar or en) for localized labels and webpage URLs. Defaults to ar.
       schema: { type: string, enum: [ar, en] }
     IncludeEmpty:
       name: include_empty

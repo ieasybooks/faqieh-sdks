@@ -3,6 +3,7 @@
   "additionalProperties": {
     "packageName": "faqieh",
     "isGoSubmodule": false,
+    "enumClassPrefix": true,
     "hideGenerationTimestamp": true,
     "disallowAdditionalPropertiesIfNotPresent": false
   },
