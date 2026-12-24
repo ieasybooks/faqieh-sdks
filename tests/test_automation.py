@@ -11,7 +11,7 @@ import urllib.error
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from generate import prepare_spec
+from generate import array_query_params, prepare_spec
 from release import select_version
 import release
 
@@ -40,6 +40,17 @@ class ReleaseTests(unittest.TestCase):
         for media in responses["200"]["content"].values():
             self.assertEqual(media["schema"]["format"], "binary")
         self.assertIn("application/json", responses["202"]["content"])
+        playlist = result["components"]["schemas"]["Playlist"]["properties"]
+        for field in ("kind", "category"):
+            self.assertTrue(playlist[field]["nullable"])
+            self.assertNotIn("enum", playlist[field])
+        self.assertIn("enum", result["components"]["schemas"]["PlaylistKind"])
+        self.assertIn("enum", result["components"]["schemas"]["PlaylistCategory"])
+        self.assertNotIn('"additionalProperties": false', json.dumps(result))
+        self.assertEqual(
+            sorted(array_query_params(result)),
+            ["categories[]", "channel_ids[]", "kinds[]", "playlist_ids[]", "speaker_ids[]"],
+        )
 
     def test_existing_versions_are_not_published_again(self):
         for language in ["ruby", "typescript", "rust"]:

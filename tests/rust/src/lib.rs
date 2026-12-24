@@ -1,8 +1,11 @@
 #[cfg(test)]
 mod tests {
-    use faqieh::apis::{
-        channels_api::*, configuration, media_api::*, playlists_api::*, search_api::*,
-        speakers_api::*, transcripts_api::*, Error,
+    use faqieh::{
+        apis::{
+            channels_api::*, configuration, media_api::*, playlists_api::*, search_api::*,
+            speakers_api::*, transcripts_api::*, Error,
+        },
+        models::{PlaylistCategory, PlaylistKind},
     };
     const BIG: i64 = 9007199254740993;
 
@@ -12,16 +15,9 @@ mod tests {
             base_path: std::env::var("FAQIEH_TEST_URL").unwrap(),
             ..Default::default()
         };
-        let params = ListSpeakersParams {
-            q: None,
-            page: None,
-            per_page: None,
-            fields: None,
-            embed: None,
-            locale: None,
-            include_empty: None,
-        };
-        let first = list_speakers(&config, params.clone()).await.unwrap();
+        let first = list_speakers(&config, ListSpeakersParams::default())
+            .await
+            .unwrap();
         assert_eq!(first.data[0].id, BIG);
         assert_eq!(first.data[0].name.as_deref(), Some("العلم"));
         assert_eq!(first.data[0].bio, Some(None));
@@ -29,7 +25,7 @@ mod tests {
             &config,
             ListSpeakersParams {
                 page: first.pagination.next_page.flatten(),
-                ..params
+                ..Default::default()
             },
         )
         .await
@@ -41,9 +37,7 @@ mod tests {
                 &config,
                 GetSpeakerParams {
                     id: BIG,
-                    fields: None,
-                    embed: None,
-                    locale: None
+                    ..Default::default()
                 }
             )
             .await
@@ -53,21 +47,10 @@ mod tests {
             BIG
         );
         assert_eq!(
-            list_channels(
-                &config,
-                ListChannelsParams {
-                    q: None,
-                    page: None,
-                    per_page: None,
-                    fields: None,
-                    embed: None,
-                    locale: None,
-                    include_empty: None
-                }
-            )
-            .await
-            .unwrap()
-            .data[0]
+            list_channels(&config, ListChannelsParams::default())
+                .await
+                .unwrap()
+                .data[0]
                 .id,
             BIG
         );
@@ -76,9 +59,7 @@ mod tests {
                 &config,
                 GetChannelParams {
                     id: BIG,
-                    fields: None,
-                    embed: None,
-                    locale: None
+                    ..Default::default()
                 }
             )
             .await
@@ -87,56 +68,91 @@ mod tests {
             .id,
             BIG
         );
-        assert_eq!(
-            list_playlists(
-                &config,
-                ListPlaylistsParams {
-                    q: None,
-                    page: None,
-                    per_page: None,
-                    fields: None,
-                    embed: None,
-                    locale: None,
-                    include_empty: None,
-                    speaker_id: None,
-                    channel_id: None
-                }
-            )
+        let unfiltered = list_playlists(&config, ListPlaylistsParams::default())
             .await
-            .unwrap()
-            .data[0]
-                .id,
-            BIG
+            .unwrap();
+        assert_eq!(unfiltered.data[0].id, BIG);
+        assert_eq!(unfiltered.data[0].kind, Some(None));
+        assert_eq!(unfiltered.data[0].category, Some(None));
+        assert_eq!(
+            unfiltered.data[1].kind.as_ref().and_then(|v| v.as_deref()),
+            Some("future_kind")
+        );
+        assert_eq!(
+            unfiltered.data[1]
+                .category
+                .as_ref()
+                .and_then(|v| v.as_deref()),
+            Some("future_category")
+        );
+        let filtered_playlists = list_playlists(
+            &config,
+            ListPlaylistsParams {
+                kind: Some(PlaylistKind::Course),
+                category: Some(PlaylistCategory::FiqhGeneral),
+                locale: Some("en".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            filtered_playlists.data[0]
+                .kind
+                .as_ref()
+                .and_then(|v| v.as_deref()),
+            Some("course")
+        );
+        assert_eq!(
+            filtered_playlists.data[0]
+                .kind_label
+                .as_ref()
+                .and_then(|v| v.as_deref()),
+            Some("Courses & explanations")
+        );
+        assert_eq!(
+            filtered_playlists.data[0]
+                .category
+                .as_ref()
+                .and_then(|v| v.as_deref()),
+            Some("fiqh_general")
+        );
+        assert_eq!(
+            filtered_playlists.data[0]
+                .category_label
+                .as_ref()
+                .and_then(|v| v.as_deref()),
+            Some("General & Comparative Fiqh")
         );
         assert_eq!(
             get_playlist(
                 &config,
                 GetPlaylistParams {
                     id: BIG,
-                    fields: None,
-                    embed: None,
-                    locale: None
+                    ..Default::default()
                 }
             )
             .await
             .unwrap()
             .data
-            .id,
+            .kind,
+            Some(None)
+        );
+        assert_eq!(
+            list_media(&config, ListMediaParams::default())
+                .await
+                .unwrap()
+                .data[0]
+                .id,
             BIG
         );
         assert_eq!(
             list_media(
                 &config,
                 ListMediaParams {
-                    q: None,
-                    page: None,
-                    per_page: None,
-                    fields: None,
-                    embed: None,
-                    locale: None,
-                    speaker_id: None,
-                    channel_id: None,
-                    playlist_id: None
+                    kind: Some(PlaylistKind::Course),
+                    category: Some(PlaylistCategory::FiqhGeneral),
+                    ..Default::default()
                 }
             )
             .await
@@ -150,9 +166,7 @@ mod tests {
                 &config,
                 GetMediumParams {
                     id: BIG,
-                    fields: None,
-                    embed: None,
-                    locale: None
+                    ..Default::default()
                 }
             )
             .await
@@ -166,9 +180,7 @@ mod tests {
                 &config,
                 GetSpeakerParams {
                     id: status,
-                    fields: None,
-                    embed: None,
-                    locale: None,
+                    ..Default::default()
                 },
             )
             .await
@@ -179,31 +191,37 @@ mod tests {
                 result => panic!("HTTP error ignored: {:?}", result),
             }
         }
-        search(
+        let found = search(
             &config,
             SearchParams {
                 q: "العلم".into(),
-                types: None,
-                page: None,
-                speaker_ids_left_square_bracket_right_square_bracket: Some(vec![42, 43]),
-                channel_ids_left_square_bracket_right_square_bracket: None,
-                playlist_ids_left_square_bracket_right_square_bracket: None,
+                speaker_ids: Some(vec![42, 43]),
+                kinds: Some(vec![PlaylistKind::Course, PlaylistKind::Qa]),
+                categories: Some(vec![
+                    PlaylistCategory::FiqhGeneral,
+                    PlaylistCategory::Aqeedah,
+                ]),
                 published_from: Some("2026-01-02".parse().unwrap()),
-                published_to: None,
-                duration_min: None,
-                duration_max: None,
-                facets: None,
-                locale: None,
+                facets: Some(true),
+                locale: Some("en".into()),
+                ..Default::default()
             },
         )
         .await
         .unwrap();
+        let facets = found.data["playlists"].facets.as_ref().unwrap();
+        assert_eq!(facets.kinds[0].value, "course");
+        assert_eq!(facets.kinds[0].label, "Courses & explanations");
+        assert_eq!(facets.kinds[0].count, 4);
+        assert_eq!(facets.categories[0].value, "fiqh_general");
+        assert_eq!(facets.categories[0].label, "General & Comparative Fiqh");
+        assert_eq!(facets.categories[0].count, 2);
         assert_eq!(
             list_transcripts(
                 &config,
                 ListTranscriptsParams {
                     medium_id: 42,
-                    locale: None
+                    ..Default::default()
                 }
             )
             .await
@@ -215,11 +233,7 @@ mod tests {
         let params = GetTranscriptParams {
             medium_id: 42,
             language: "ar".into(),
-            q: None,
-            page: None,
-            per_page: None,
-            fields: None,
-            full: None,
+            ..Default::default()
         };
         let transcript = get_transcript(&config, params.clone()).await.unwrap();
         assert_eq!(transcript.data.segments[0].id, BIG);
