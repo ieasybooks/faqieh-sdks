@@ -60,8 +60,9 @@ info:
     and a PDF that is still being prepared returns a JSON `status` object.
 
     No authentication is required. Requests are rate limited per IP address:
-    300 per minute per controller (list/detail share an allowance), with these
-    additional operation limits:
+    300 per minute per controller (list/detail share an allowance). Media reads and
+    playlist details with `embed=download&refresh=1` use a separate 300 per minute
+    per controller for background updates. The following operations have lower limits.
     - 60 searches per minute, shared across `/search`, catalog `q` searches,
       transcript searches and the equivalent MCP tools.
     - 60 paginated transcript reads per minute, shared with MCP `get_transcript`.
@@ -101,6 +102,7 @@ tags:
   - name: Media
   - name: Transcripts
   - name: Search
+  - name: Catalog
 
 paths:
   /speakers:
@@ -233,7 +235,9 @@ paths:
       operationId: getPlaylist
       tags: [Playlists]
       summary: Get a playlist
+      description: Use embed=download for the published revision and a catalog checkpoint.
       parameters:
+        - $ref: "#/components/parameters/Refresh"
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/Fields"
         - $ref: "#/components/parameters/Embed"
@@ -247,6 +251,7 @@ paths:
                 type: object
                 required: [data]
                 properties:
+                  meta: { $ref: "#/components/schemas/DownloadMeta" }
                   data: { $ref: "#/components/schemas/Playlist" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -261,7 +266,19 @@ paths:
         Optionally filter by speaker, channel, playlist, playlist kind, or
         playlist category (matching media linked to any playlist with the
         requested public classification).
+
+        For downloads use playlist_id, sort=position and embed=download
+        without q, speaker_id, channel_id, kind or category. Request only
+        title,playlist_position,revision,download in fields for a lightweight
+        preview. Excluded media are omitted before paging.
+        Media without hosted audio remain in the list. Check that meta.playlist_version
+        stays identical across all pages before replacing a saved playlist.
       parameters:
+        - $ref: "#/components/parameters/Refresh"
+        - name: sort
+          in: query
+          description: With embed=download, order by playlist position, nulls last, then media ID.
+          schema: { type: string, enum: [position] }
         - $ref: "#/components/parameters/Query"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
@@ -313,7 +330,9 @@ paths:
       operationId: getMedium
       tags: [Media]
       summary: Get a medium
+      description: Use embed=speakers,channels,download to include hosted audio details, the published revision and only Arabic and English transcripts with text. The response includes a catalog checkpoint.
       parameters:
+        - $ref: "#/components/parameters/Refresh"
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/Fields"
         - $ref: "#/components/parameters/Embed"
@@ -327,6 +346,7 @@ paths:
                 type: object
                 required: [data]
                 properties:
+                  meta: { $ref: "#/components/schemas/DownloadMeta" }
                   data: { $ref: "#/components/schemas/Medium" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -362,6 +382,8 @@ paths:
         Segments are paginated by default. Pass `?full=true` to return every
         segment inline (no `pagination`), or `?q=` to search within the
         transcript (returns a cursor-style `pagination.next_page`).
+        With `full=true&embed=download`, compare both values in `meta` with the
+        downloaded media detail before replacing timed text. A search takes precedence.
       parameters:
         - $ref: "#/components/parameters/MediumId"
         - $ref: "#/components/parameters/Language"
@@ -373,6 +395,10 @@ paths:
           in: query
           description: Return all segments inline without pagination.
           schema: { type: boolean }
+        - name: embed
+          in: query
+          description: Include recording and transcript versions with a full transcript.
+          schema: { type: string, enum: [download] }
       responses:
         "200":
           description: A transcript with segments
@@ -383,6 +409,12 @@ paths:
                 required: [data]
                 properties:
                   data: { $ref: "#/components/schemas/TranscriptDetail" }
+                  meta:
+                    type: object
+                    required: [audio_version, updated_at]
+                    properties:
+                      audio_version: { type: string, nullable: true }
+                      updated_at: { type: string, format: date-time }
                   pagination: { $ref: "#/components/schemas/Pagination" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -430,6 +462,48 @@ paths:
                 properties:
                   status: { type: string, enum: [preparing] }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /catalog/changes:
+    get:
+      operationId: listCatalogChanges
+      tags: [Catalog]
+      summary: Synchronize saved media and playlists
+      description: >-
+        Initialize a new library from meta.checkpoint on the first download.
+        Use since=0 for a full snapshot after the catalog has been published.
+        Otherwise send the last completed checkpoint. Repeat the same since
+        value and pass each opaque next_cursor until it is null.
+        Apply changes in order, including same-day edits at an unchanged
+        checkpoint. Save the new checkpoint only after the final page.
+        An expired or unknown checkpoint returns a snapshot. A complete
+        snapshot can replace a higher checkpoint after a server restore. Only an explicit
+        excluded revision denotes an exclusion. A missing ID does not.
+        On 409 discard the cursor and restart from the saved checkpoint.
+      parameters:
+        - name: since
+          in: query
+          required: true
+          schema: { type: integer, minimum: 0 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: A page of catalog changes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/CatalogChanges" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409":
+          description: The catalog changed during pagination
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /search:
@@ -623,8 +697,18 @@ components:
     Embed:
       name: embed
       in: query
-      description: Comma-separated associations to inline (e.g. `speakers,channels`).
+      description: >-
+        Comma-separated associations to inline, such as `speakers,channels`.
+        Add `download` on media and playlist details or on position-sorted
+        playlist media pages for download metadata. In this mode, excluded
+        media and playlist details return 404. Image URLs can point to the
+        original file while a resized image is unavailable.
       schema: { type: string }
+    Refresh:
+      name: refresh
+      in: query
+      description: Set to 1 with embed=download for background synchronization to use a separate rate limit.
+      schema: { type: integer, enum: [1] }
     Locale:
       name: locale
       in: query
@@ -684,6 +768,7 @@ components:
               data:
                 type: array
                 items: { $ref: "#/components/schemas/Medium" }
+              meta: { $ref: "#/components/schemas/DownloadMeta" }
               pagination: { $ref: "#/components/schemas/Pagination" }
     BadRequest:
       description: Invalid request
@@ -706,6 +791,51 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    CatalogChanges:
+      type: object
+      required: [checkpoint, mode, changes, next_cursor]
+      properties:
+        checkpoint: { type: integer }
+        mode: { type: string, enum: [incremental, snapshot] }
+        next_cursor: { type: string, nullable: true }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [type, id, revision]
+            properties:
+              type: { type: string, enum: [media, playlist] }
+              id: { type: integer }
+              revision: { type: string, description: "Opaque version or excluded." }
+    DownloadMeta:
+      type: object
+      required: [checkpoint]
+      properties:
+        checkpoint:
+          type: integer
+          description: Initialize an empty library from the first response. Advance an existing checkpoint only through catalog changes.
+        playlist_version:
+          type: string
+          description: Live version of ordered membership, positions and hosted audio on playlist media pages.
+    CatalogRevision:
+      type: string
+      nullable: true
+      description: Last published catalog revision, null until publication.
+    AudioDownload:
+      type: object
+      nullable: true
+      description: >-
+        Hosted audio metadata for audio_url, null for missing, empty or untyped audio. Verify the MIME
+        type and byte count even when checksum is null. Verify MD5 only when present.
+        Resume only if size, MIME type and checksum (including null) are unchanged
+        and the server confirms the same strong ETag and requested byte range.
+        Otherwise start a fresh transfer.
+      required: [bytes, checksum, content_type]
+      additionalProperties: false
+      properties:
+        bytes: { type: integer }
+        checksum: { type: string, nullable: true, description: "Active Storage Base64-encoded MD5 when available." }
+        content_type: { type: string, description: "Audio MIME type, possibly with parameters." }
     Pagination:
       type: object
       description: >-
@@ -804,6 +934,7 @@ components:
       type: object
       required: [id]
       properties:
+        revision: { $ref: "#/components/schemas/CatalogRevision" }
         id: { type: integer }
         title: { type: string }
         description: { type: string, nullable: true }
@@ -813,7 +944,9 @@ components:
         published_at: { type: string, format: date-time, nullable: true }
         source_available: { type: boolean }
         source_unavailable_at: { type: string, format: date-time, nullable: true }
-        media_count: { type: integer }
+        media_count:
+          type: integer
+          description: Catalog count including pending exclusions. Use pagination.total_count on download pages for visible membership.
         hours_count: { type: integer }
         channels_count: { type: integer }
         speakers_count: { type: integer }
@@ -904,19 +1037,28 @@ components:
       type: object
       required: [id]
       properties:
+        revision: { $ref: "#/components/schemas/CatalogRevision" }
+        playlist_position: { type: integer, nullable: true }
+        download: { $ref: "#/components/schemas/AudioDownload" }
         id: { type: integer }
         title: { type: string }
         description: { type: string, nullable: true }
         platform: { $ref: "#/components/schemas/Platform" }
         platform_id: { type: string }
         audio_url: { type: string, nullable: true }
+        audio_version:
+          type: string
+          nullable: true
+          description: Opaque recording identity on media detail with embed=download. Stable across URL changes.
         duration: { type: integer, nullable: true }
         published_at: { type: string, format: date-time, nullable: true }
         source_available: { type: boolean }
         source_unavailable_at: { type: string, format: date-time, nullable: true }
         speakers_count: { type: integer }
         channels_count: { type: integer }
-        playlists_count: { type: integer }
+        playlists_count:
+          type: integer
+          description: Catalog count including pending exclusions. With embed=playlists,download use the playlists array for visible memberships.
         platform_label: { type: string }
         url:
           type: string
@@ -962,6 +1104,7 @@ components:
       required: [language, url, download_urls]
       properties:
         language: { type: string }
+        updated_at: { type: string, format: date-time, description: "With embed=download, the transcript version with microsecond precision." }
         url:
           type: string
           format: uri
